@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_bg"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingStart="16dp"
+    android:paddingTop="8dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="10dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView android:id="@+id/w_name" style="@style/WSmall" android:layout_width="0dp" android:layout_weight="1" android:text="Licznik energii" />
+        <TextView android:id="@+id/w_status" style="@style/WSmall" android:maxWidth="170dp" />
+        <ImageView
+            android:id="@+id/w_refresh"
+            android:layout_width="40dp"
+            android:layout_height="36dp"
+            android:contentDescription="Odśwież"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="8dp"
+            android:src="@drawable/ic_refresh" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/w_power"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="sans-serif-condensed"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:text="—"
+            android:textColor="@color/w_accent"
+            android:textSize="38sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/w_unit"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:text="W"
+            android:textColor="@color/w_accent"
+            android:textSize="18sp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:orientation="horizontal">
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:id="@+id/w_today_label" style="@style/WLabel" android:text="DZIŚ" />
+            <TextView android:id="@+id/w_today" style="@style/WValue" android:text="—" />
+            <TextView android:id="@+id/w_today_cost" style="@style/WSmall" android:visibility="gone" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView android:id="@+id/w_month_label" style="@style/WLabel" android:text="MIESIĄC" />
+            <TextView android:id="@+id/w_month" style="@style/WValue" android:text="—" />
+            <TextView android:id="@+id/w_month_cost" style="@style/WSmall" android:visibility="gone" />
+        </LinearLayout>
+    </LinearLayout>
+    <TextView android:id="@+id/w_details" style="@style/WSmall" android:layout_width="match_parent" android:layout_marginTop="4dp" />
+</LinearLayout>

@@ -1,3 +1,5 @@
+import pl.zooolw.tuyapilot.core.EnergyLog;
+import pl.zooolw.tuyapilot.core.EnergyMeter;
 import pl.zooolw.tuyapilot.core.Json;
 import pl.zooolw.tuyapilot.core.TuyaCloud;
 import pl.zooolw.tuyapilot.core.TuyaCrypto;
@@ -37,6 +39,9 @@ public class CoreTests {
         testsDir = args.length > 0 ? args[0] : "tests";
         try {
             run("JSON: zapis i odczyt", CoreTests::json);
+            run("odczyt licznika energii", CoreTests::meterReading);
+            run("zużycie dziś i w miesiącu", CoreTests::energyLog);
+            run("stan licznika z chmury", CoreTests::cloudStatus);
             run("Klucz UDP", CoreTests::udpKey);
             run("Pakiety zgodne z tinytuya (3.1–3.5)", CoreTests::vectors);
             for (String v : new String[]{"3.1", "3.3", "3.4", "3.5"}) {
@@ -268,6 +273,82 @@ public class CoreTests {
         Map<String, Object> garage = find(devs, "bf000000000000garage");
         eq("doorcontact_state", Json.str(Json.obj(Json.obj(garage, "mapping"), "3"), "code"), "czujnik bramy");
         eq("Brama garażowa", garage.get("name"), "polskie znaki w nazwie");
+    }
+
+    static Map<String, Object> meter(Object... codeUnitScale) {
+        Map<String, Object> m = Json.map();
+        for (int i = 0; i < codeUnitScale.length; i += 3) {
+            m.put(String.valueOf(101 + i / 3), Json.map("code", codeUnitScale[i], "values",
+                    Json.map("unit", codeUnitScale[i + 1], "scale", ((Number) codeUnitScale[i + 2]).longValue())));
+        }
+        return Json.map("id", DEV, "mapping", m);
+    }
+
+    static void near(double want, Double got, String what) {
+        if (got == null || Math.abs(want - got) > 1e-6) throw new AssertionError(what + ": oczekiwano " + want + ", jest " + got);
+    }
+
+    static void meterReading() {
+        Map<String, Object> one = meter("voltage_a", "V", 1, "current_a", "mA", 0, "power_a", "W", 0, "energy_forword_a", "kW·h", 2, "direction_a", "", 0);
+        eq(3, EnergyMeter.score(one), "licznik ze stanem");
+        EnergyMeter.Reading r = EnergyMeter.read(one, Json.map("101", 2415L, "102", 521L, "103", 240L, "104", 993654L, "105", "FORWARD"));
+        near(241.5, r.voltage, "napięcie"); near(0.521, r.current, "prąd"); near(240, r.powerW, "moc"); near(9936.54, r.totalKwh, "stan");
+        near(-240, EnergyMeter.read(one, Json.map("103", 240L, "105", "REVERSE")).powerW, "oddawanie");
+
+        near(1530, EnergyMeter.read(meter("total_power", "kW", 3), Json.map("101", 1530L)).powerW, "kW na W");
+
+        // 230,0 V; 5,000 A; 1150 W w każdej z trzech faz
+        String raw = java.util.Base64.getEncoder().encodeToString(TuyaCrypto.unhex("08fc00138800047e"));
+        Map<String, Object> din = meter("total_forward_energy", "kW·h", 2, "phase_a", "", 0, "phase_b", "", 0, "phase_c", "", 0);
+        r = EnergyMeter.read(din, Json.map("101", 12345L, "102", raw, "103", raw, "104", raw));
+        near(3450, r.powerW, "suma faz"); near(230, r.voltage, "napięcie fazy"); eq(null, r.current, "bez prądu jednej fazy"); near(123.45, r.totalKwh, "stan DIN");
+        near(1150, EnergyMeter.read(din, Json.map("102", raw)).powerW, "jedna faza");
+        near(5, EnergyMeter.read(din, Json.map("102", raw)).current, "prąd jednej fazy");
+
+        Map<String, Object> plug = meter("cur_power", "W", 1, "add_ele", "kW·h", 3);
+        eq(1, EnergyMeter.score(plug), "gniazdo");
+        eq(null, EnergyMeter.read(plug, Json.map("101", 5320L, "102", 12L)).totalKwh, "add_ele to nie stan licznika");
+        eq(0, EnergyMeter.score(meter("switch_1", "", 0)), "zwykły włącznik");
+        check(EnergyMeter.read(one, Json.map("1", true)).isEmpty(), "brak pomiarów");
+    }
+
+    static long at(String t) { return java.time.LocalDateTime.parse(t).atZone(java.time.ZoneId.of("Europe/Warsaw")).toInstant().toEpochMilli(); }
+
+    static void energyLog() {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Warsaw");
+        Map<String, Object> s = Json.map();
+        EnergyLog.add(s, 100, at("2026-12-30T20:00"), z);
+        check(Json.num(s, "daySince", 0) > 0, "pierwszy dzień niepełny");
+        EnergyLog.add(s, 102, at("2026-12-30T23:50"), z);
+        near(2, EnergyLog.today(s), "pierwszy dzień");
+        s = Json.parseObject(Json.write(s)); // tak jak po zapisie w telefonie
+        EnergyLog.add(s, 102.4, at("2026-12-31T00:10"), z);
+        near(0.2, EnergyLog.today(s), "podział o północy");
+        near(2.4, EnergyLog.month(s), "miesiąc");
+        eq(false, s.get("dayApprox"), "dokładnie");
+        eq(0L, Json.num(s, "daySince", -1), "pełny dzień");
+        // przerwa 24 h przez Nowy Rok: połowa zużycia na każdy dzień
+        EnergyLog.add(s, 103, at("2026-12-31T12:00"), z);
+        EnergyLog.add(s, 113, at("2027-01-01T12:00"), z);
+        near(5, EnergyLog.today(s), "po przerwie");
+        near(5, EnergyLog.month(s), "nowy miesiąc");
+        eq(true, s.get("dayApprox"), "przybliżone po przerwie");
+        // wyzerowany licznik nie kasuje tego, co już policzone
+        EnergyLog.add(s, 1, at("2027-01-01T13:00"), z);
+        near(5, EnergyLog.today(s), "po wyzerowaniu");
+        EnergyLog.add(s, 2.5, at("2027-01-01T14:00"), z);
+        near(6.5, EnergyLog.today(s), "dalej liczy");
+    }
+
+    static void cloudStatus() throws Exception {
+        int port = freePort();
+        startCloud(port, "acc1d", "s3cr3t");
+        TuyaCloud c = TuyaCloud.withBaseUrl("http://127.0.0.1:" + port, "acc1d", "s3cr3t");
+        c.useToken("tok-123");
+        Map<String, Object> sock = meter("cur_power", "W", 1, "cur_voltage", "V", 1);
+        EnergyMeter.Reading r = EnergyMeter.read(sock, EnergyMeter.fromCloud(sock, c.status("bf00000000000000sock")));
+        near(123.4, r.powerW, "moc z chmury"); near(231, r.voltage, "napięcie z chmury");
+        eq("tok-123", c.token(), "token do ponownego użycia");
     }
 
     static void cloudBadSecret() throws Exception {

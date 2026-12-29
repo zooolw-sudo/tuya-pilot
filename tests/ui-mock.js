@@ -83,6 +83,9 @@
       reply(id, {ok:true, data:{dps:JSON.parse(JSON.stringify(state[d.id])), device22:false}});
     },
     detect: function(id, devJson){ var d = JSON.parse(devJson); reply(id, {ok:true, data:{version:'3.3', dps:state[d.id] || {}, device22:false}}); },
+    pinWidget: function(){ window.__calls.push(['pinWidget']); return true; },
+    widgetRender: function(){ window.__calls.push(['widgetRender', mem['k_widget']]); },
+    meterRead: function(id){ reply(id, {ok:true, data:{name:'Licznik PC', source:'lokalnie', power:240, voltage:241.5, current:0.521, log:{last:9936.54}}}, 200); },
     scan: function(id){ reply(id, {ok:true, data:devs.slice(0, 6).map(function(d){ return {id:d.id, ip:d.ip, version:d.version}; }).concat([{id:'bfunknown000000001', ip:'192.168.1.90', version:'3.5'}])}, 400); },
     cloudImport: function(id, region, aid, sec){
       window.__calls.push(['cloudImport', region, aid]);

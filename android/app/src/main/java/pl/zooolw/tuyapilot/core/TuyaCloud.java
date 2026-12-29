@@ -165,6 +165,16 @@ public class TuyaCloud {
         return "Chmura Tuya: " + (m.isEmpty() ? "błąd" : m) + (code >= 0 ? " (kod " + code + ")" : "");
     }
 
+    /** Token zapamiętany z poprzedniego odczytu – oszczędza limit zapytań. Nieważny zostanie wymieniony. */
+    public void useToken(String saved) { token = saved == null || saved.isEmpty() ? null : saved; }
+
+    public String token() { return token; }
+
+    /** Bieżący stan urządzenia: lista {code, value}. */
+    public List<Object> status(String deviceId) throws TuyaException {
+        return Json.arr(get("/v1.0/iot-03/devices/" + deviceId + "/status", null), "result");
+    }
+
     // ---------- urządzenia ----------
 
     /**

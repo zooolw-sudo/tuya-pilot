@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_panel">#151C29</color>
+    <color name="w_ink">#E7EBF2</color>
+    <color name="w_muted">#93A0B6</color>
+    <color name="w_accent">#F0A53A</color>
+    <color name="w_bad">#FF6B5E</color>
+</resources>

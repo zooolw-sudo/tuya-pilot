@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tuya Pilot</string>
+    <string name="widget_name">Licznik energii</string>
+    <string name="widget_description">Pobór mocy teraz oraz zużycie dziś i w tym miesiącu</string>
 </resources>

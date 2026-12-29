@@ -283,6 +283,15 @@ details.off[open]{gap:0}
     </section>
 
     <section class="panel">
+      <h3>Widget licznika energii</h3>
+      <p>Pobór mocy oraz zużycie dziś i w tym miesiącu na ekranie telefonu. Odświeża się co ok. 15 minut. W domu czyta licznik lokalnie, poza domem przez Tailscale albo z chmury Tuya.</p>
+      <div class="field"><label for="wDev">Licznik</label><select id="wDev"></select></div>
+      <div class="field"><label for="wPrice">Cena 1 kWh w zł (puste = bez kosztu)</label><input id="wPrice" inputmode="decimal" placeholder="np. 1,10" autocomplete="off"></div>
+      <div class="actions"><button class="btn primary" id="wPin">Dodaj widget do ekranu</button><button class="btn" id="wRead">Odczytaj teraz</button></div>
+      <p id="wMsg" hidden></p>
+    </section>
+
+    <section class="panel">
       <h3>Dostęp spoza domu</h3>
       <p>Poza domem aplikacja łączy się z urządzeniami przez VPN <b>Tailscale</b>. W domu musi działać jedno urządzenie z Tailscale jako „subnet router” (np. Raspberry Pi). Opis: <a href="#" data-url="https://github.com/zooolw-sudo/tuya-pilot#3-dostęp-spoza-domu-tailscale">konfiguracja Tailscale</a>.</p>
       <p id="netDetail"></p>
@@ -994,7 +1003,7 @@ function openSettings(){
   $('cRegion').value = cloudCfg.region || 'eu'; $('cId').value = cloudCfg.accessId || ''; $('cSecret').value = cloudCfg.secret || '';
   $('autoRefresh').checked = settings.autoRefresh !== false;
   $('cMsg').hidden = true; $('scanMsg').hidden = true;
-  readNet(); renderDevList(); applyTheme();
+  readNet(); renderDevList(); renderWidgetPanel(); applyTheme();
   try{ $('ver').textContent = 'Tuya Pilot ' + (NATIVE && NATIVE.version ? NATIVE.version() : ''); }catch(e){}
   openSheet('settings');
 }
@@ -1063,6 +1072,45 @@ function mergeDevices(list, from){
   saveDevices();
   return {added:added, updated:updated};
 }
+
+/* widget licznika */
+var widgetCfg = Object.assign({id:'', price:0}, store.get('widget', {}));
+function renderWidgetPanel(){
+  var list = devices.filter(function(d){ var m = meterDps(d); return m.power || m.energy || dpByCode(d, ['phase_a']); });
+  if (widgetCfg.id && !list.some(function(d){ return d.id === widgetCfg.id; })) widgetCfg.id = '';
+  $('wDev').innerHTML = '<option value="">' + (list.length ? 'automatycznie' : 'brak licznika na liście') + '</option>' +
+    list.map(function(d){ return '<option value="' + esc(d.id) + '">' + esc(d.name) + '</option>'; }).join('');
+  $('wDev').value = widgetCfg.id;
+  $('wPrice').value = widgetCfg.price ? String(widgetCfg.price).replace('.', ',') : '';
+  $('wMsg').hidden = true;
+}
+function saveWidget(){
+  var t = $('wPrice').value.trim().replace(',', '.'), p = t === '' ? 0 : Number(t);
+  if (!(p >= 0 && p < 100)) { msg($('wMsg'), 'Cena wygląda niepoprawnie, wpisz np. 1,10.', true); return false; }
+  widgetCfg = {id:$('wDev').value, price:p}; store.set('widget', widgetCfg);
+  if (NATIVE && NATIVE.widgetRender) NATIVE.widgetRender();
+  return true;
+}
+$('wDev').onchange = saveWidget;
+$('wPrice').onchange = saveWidget;
+$('wPin').onclick = function(){
+  if (!saveWidget()) return;
+  if (!(NATIVE && NATIVE.pinWidget && NATIVE.pinWidget())) msg($('wMsg'), 'Dodaj go ręcznie: przytrzymaj puste miejsce na ekranie → Widżety → Tuya Pilot.');
+};
+$('wRead').onclick = function(){
+  if (!saveWidget()) return;
+  var b = this; b.disabled = true; msg($('wMsg'), 'Czytam licznik…');
+  call('meterRead').then(function(r){
+    b.disabled = false;
+    if (!r.ok) { msg($('wMsg'), r.error || 'Nie udało się.', true); note('widget: ' + r.error); return; }
+    var s = r.data, out = [];
+    if (s.power != null) out.push(num(s.power, 1) + ' W');
+    if (s.voltage != null) out.push(num(s.voltage, 1) + ' V');
+    if (s.current != null) out.push(num(s.current, 2) + ' A');
+    if (s.log) out.push('stan ' + num(s.log.last, 2) + ' kWh');
+    msg($('wMsg'), s.name + ' (' + s.source + '): ' + out.join(', ') + '.' + (s.log ? '' : ' To urządzenie nie podaje stanu licznika, więc widget pokaże tylko moc.'));
+  });
+};
 
 /* wyszukiwanie w sieci */
 function scan(silent){

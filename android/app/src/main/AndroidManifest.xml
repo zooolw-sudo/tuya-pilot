@@ -10,6 +10,9 @@
     <!-- krótka wibracja po przytrzymaniu przycisku bramy -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- odświeżanie widgetu licznika po restarcie telefonu -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <!-- przycisk „Otwórz Tailscale” -->
     <queries>
         <package android:name="com.tailscale.ipn" />
@@ -34,5 +37,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- widget licznika energii -->
+        <receiver
+            android:name=".MeterWidget"
+            android:exported="false"
+            android:label="@string/widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_meter" />
+        </receiver>
+        <service
+            android:name=".MeterJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
     </application>
 </manifest>

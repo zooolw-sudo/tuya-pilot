@@ -2,7 +2,9 @@ package pl.zooolw.tuyapilot;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -52,7 +54,7 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
     /** Jedno połączenie naraz na urządzenie – Tuya źle znosi równoległe. */
-    private final Map<String, Object> deviceLocks = new ConcurrentHashMap<>();
+    private static final Map<String, Object> deviceLocks = new ConcurrentHashMap<>();
     private SharedPreferences prefs;
 
     @Override
@@ -277,7 +279,9 @@ public class MainActivity extends Activity {
         public void status(final String reqId, final String devJson) {
             onDevice(reqId, devJson, (dev, d) -> {
                 Map<String, Object> out = new LinkedHashMap<>();
-                out.put("dps", d.status());
+                Map<String, Object> dps = d.status();
+                out.put("dps", dps);
+                feedWidget(dev, dps);
                 out.put("device22", d.isDevice22());
                 return out;
             });
@@ -290,6 +294,29 @@ public class MainActivity extends Activity {
                 out.put("dps", d.set(Json.parseObject(dpsJson)));
                 out.put("device22", d.isDevice22());
                 return out;
+            });
+        }
+
+        /** Prosi system o dodanie widgetu licznika do ekranu głównego. */
+        @JavascriptInterface
+        public boolean pinWidget() {
+            AppWidgetManager m = AppWidgetManager.getInstance(MainActivity.this);
+            return m != null && m.isRequestPinAppWidgetSupported()
+                    && m.requestPinAppWidget(new ComponentName(MainActivity.this, MeterWidget.class), null, null);
+        }
+
+        /** Przerysowuje widget po zmianie ustawień, bez nowego odczytu. */
+        @JavascriptInterface
+        public void widgetRender() { MeterWidget.renderAll(MainActivity.this, false); }
+
+        /** Odczyt licznika tą samą drogą, której używa widget. */
+        @JavascriptInterface
+        public void meterRead(final String reqId) {
+            pool.execute(() -> {
+                Map<String, Object> s = MeterReader.refresh(MainActivity.this);
+                MeterWidget.renderAll(MainActivity.this, false);
+                String err = Json.str(s, "error");
+                reply(reqId, err == null ? Json.map("ok", true, "data", s) : Json.map("ok", false, "kind", "METER", "error", err));
             });
         }
 
@@ -399,7 +426,17 @@ public class MainActivity extends Activity {
         });
     }
 
-    private Object lockFor(String id) {
+    /** Odczyt z otwartej aplikacji trafia też do widgetu. */
+    private void feedWidget(Map<String, Object> dev, Map<String, Object> dps) {
+        try {
+            Map<String, Object> meter = MeterReader.device(this);
+            if (meter == null || !Json.str(meter, "id", "").equals(Json.str(dev, "id"))) return;
+            MeterReader.accept(this, meter, dps, "lokalnie");
+            MeterWidget.renderAll(this, false);
+        } catch (Exception ignored) { }
+    }
+
+    static Object lockFor(String id) {
         Object l = deviceLocks.get(id);
         if (l == null) {
             Object n = new Object();
@@ -409,7 +446,7 @@ public class MainActivity extends Activity {
         return l;
     }
 
-    private static List<String> knownDps(Map<String, Object> dev) {
+    static List<String> knownDps(Map<String, Object> dev) {
         Map<String, Object> m = Json.obj(dev, "mapping");
         List<String> out = new ArrayList<>();
         if (m != null) for (String k : m.keySet()) if (k.matches("\\d+")) out.add(k);

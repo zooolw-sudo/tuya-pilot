@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_background">#151C2B</color>
+    <!-- widget: kolory jak w aplikacji -->
+    <color name="w_panel">#FBFCFD</color>
+    <color name="w_ink">#131926</color>
+    <color name="w_muted">#566074</color>
+    <color name="w_accent">#B5650B</color>
+    <color name="w_bad">#C0392B</color>
 </resources>
