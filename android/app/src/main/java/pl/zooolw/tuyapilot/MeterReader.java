@@ -184,7 +184,7 @@ final class MeterReader {
         try {
             all = cloud.status(id);
         } catch (TuyaException e) {
-            if (String.valueOf(e.getMessage()).contains("okres próbny") || String.valueOf(e.getMessage()).contains("Brak połączenia")) throw e;
+            if (String.valueOf(e.getMessage()).contains("Brak połączenia")) throw e;
         }
         if (all != null) for (Object o : all) {
             @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;

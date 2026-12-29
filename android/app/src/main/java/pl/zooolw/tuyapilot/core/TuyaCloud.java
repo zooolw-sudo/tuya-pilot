@@ -158,7 +158,7 @@ public class TuyaCloud {
             return "Brak uprawnień: wybierz właściwe centrum danych (dla Polski zwykle Central Europe) i sprawdź, czy konto Smart Life jest połączone z projektem.";
         }
         if (code == 28841002 || code == 28841101 || lower.contains("subscription") || lower.contains("expired")) {
-            return "Wygasł darmowy okres próbny usługi IoT Core. Przedłuż go na iot.tuya.com: Cloud → Project Management → przy IoT Core „Extend trial period” (zatwierdzenie trwa kilka minut).";
+            return "Wygasł darmowy okres próbny usługi w projekcie Tuya, zwykle IoT Core. Przedłuż go na platform.tuya.com: Cloud → Project Management → Service API → „Extend trial period”. Odpowiedź Tuya: " + m + " (kod " + code + ")";
         }
         if (code == 28841105) return "Projekt Tuya nie ma włączonej usługi potrzebnej do tej operacji (kod 28841105).";
         if (code == 1100 || code == 1109) return "Chmura Tuya: błędne dane w żądaniu (" + m + ").";
@@ -206,21 +206,24 @@ public class TuyaCloud {
     private Map<String, Object> logs(String deviceId, String code, long from, long to) throws TuyaException {
         String[] paths = {"/v2.0/cloud/thing/" + deviceId + "/report-logs", "/v1.0/devices/" + deviceId + "/logs",
                 "/v1.0/iot-03/devices/" + deviceId + "/report-logs"};
-        while (true) {
+        String[] names = {"IoT Core", "Smart Home Basic Service", "Device Log Query"};
+        StringBuilder why = new StringBuilder();
+        for (; logApi < paths.length; logApi++) {
             Map<String, String> q = Json.mapS("codes", code, "start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100");
             if (logApi == 1) q.put("type", "7"); // 7 – zgłoszenia wartości
             try {
                 return get(paths[logApi], q);
             } catch (TuyaException e) {
                 String m = String.valueOf(e.getMessage());
-                if (m.contains("okres próbny") || m.contains("Brak połączenia")) throw e;
-                if (logApi == paths.length - 1) {
-                    throw new TuyaException(TuyaException.Kind.CLOUD, "Projekt Tuya nie ma dostępu do dziennika urządzeń. Na platform.tuya.com otwórz projekt → "
-                            + "Service API → Go to Authorize i włącz IoT Core oraz Smart Home Basic Service. Szczegóły: " + m);
-                }
-                logApi++;
+                if (m.contains("Brak połączenia")) throw e;
+                why.append("\n• ").append(names[logApi]).append(": ").append(m.contains("okres próbny") ? "wygasł okres próbny" : m.contains("28841105") ? "brak zgody dla projektu" : m);
+                java.util.regex.Matcher c = java.util.regex.Pattern.compile("kod (\\d+)").matcher(m);
+                if (c.find() && !why.toString().endsWith("(" + c.group() + ")")) why.append(" (").append(c.group()).append(")");
             }
         }
+        logApi = 0;
+        throw new TuyaException(TuyaException.Kind.CLOUD, "Tuya nie udostępniła dziennika licznika. Wystarczy, że zadziała jedna z tych usług:" + why
+                + "\nWłączysz je na platform.tuya.com: projekt → Service API → Go to Authorize.");
     }
 
     // ---------- urządzenia ----------

@@ -121,6 +121,12 @@ class H(BaseHTTPRequestHandler):
                 {'code': 'power', 'dp_id': 103, 'value': 246}, {'code': 'energy', 'dp_id': 105, 'value': 1501852}]}})
         if u.path == '/v2.0/cloud/thing/bf000000000000nolog/report-logs':
             return self.reply({'success': False, 'code': 28841105, 'msg': 'No permissions. This project is not authorized to call this API.'})
+        if u.path == '/v2.0/cloud/thing/bf00000000000expired/report-logs':
+            return self.reply({'success': False, 'code': 28841105, 'msg': 'No permissions. This project is not authorized to call this API.'})
+        if u.path == '/v1.0/devices/bf00000000000expired/logs':
+            return self.reply({'success': False, 'code': 28841002, 'msg': 'No permissions. Your subscription to cloud development plan has expired.'})
+        if u.path == '/v1.0/iot-03/devices/bf00000000000expired/report-logs':
+            return self.reply({'success': True, 'result': {'logs': [{'code': q['codes'], 'event_time': int(q['end_time']), 'value': '1600'}]}})
         if u.path == '/v1.0/devices/bf000000000000nolog/logs' and q.get('type') == '7':
             return self.reply({'success': True, 'result': {'logs': [{'code': q['codes'], 'event_id': 7, 'event_time': int(q['end_time']), 'value': '1500'}]}})
         if u.path == '/v2.0/cloud/thing/bf0000000000000meter/report-logs':

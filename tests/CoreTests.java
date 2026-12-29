@@ -392,7 +392,8 @@ public class CoreTests {
         near(24.6, r.powerW, "KWS moc z chmury"); near(1501.852, r.totalKwh, "KWS stan z chmury");
         eq(Map.of(5000L, 1001.0, 9000L, 1000.0), c.reportLog("bf0000000000000meter", "energy", 5000, 9000), "dziennik");
         eq(Map.of(9000L, 1500.0), c.reportLog("bf000000000000nolog", "energy", 5000, 9000), "dziennik zapasowy");
-        try { c.reportLog("bfbrak", "energy", 5000, 9000); check(false, "powinien być błąd"); } catch (TuyaException e) { check(e.getMessage().contains("Go to Authorize"), "podpowiedź: " + e.getMessage()); }
+        eq(Map.of(9000L, 1600.0), c.reportLog("bf00000000000expired", "energy", 5000, 9000), "trzeci dziennik po wygasłej usłudze");
+        try { c.reportLog("bfbrak", "energy", 5000, 9000); check(false, "powinien być błąd"); } catch (TuyaException e) { System.out.println(e.getMessage()); check(e.getMessage().contains("Go to Authorize"), "podpowiedź: " + e.getMessage()); }
         eq("tok-123", c.token(), "token do ponownego użycia");
     }
 
