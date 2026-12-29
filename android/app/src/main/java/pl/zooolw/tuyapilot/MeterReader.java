@@ -10,7 +10,9 @@ import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
+import pl.zooolw.tuyapilot.core.EnergyHistory;
 import pl.zooolw.tuyapilot.core.EnergyLog;
 import pl.zooolw.tuyapilot.core.EnergyMeter;
 import pl.zooolw.tuyapilot.core.Json;
@@ -137,11 +139,69 @@ final class MeterReader {
         if (r.totalKwh != null) {
             Map<String, Object> log = Json.obj(s, "log");
             if (log == null) log = new LinkedHashMap<>();
+            Map<String, Object> h = history(c, dev);
+            EnergyHistory.seed(h, log);
+            EnergyHistory.add(h, r.totalKwh, now, ZoneId.systemDefault());
+            saveHistory(c, h);
             EnergyLog.add(log, r.totalKwh, now, ZoneId.systemDefault());
             s.put("log", log);
         }
         save(c, s);
         return s;
+    }
+
+    /** Zużycie dzień po dniu; każdy licznik ma osobną historię. */
+    static Map<String, Object> history(Context c, Map<String, Object> dev) {
+        return parse(prefs(c).getString("meter_history_" + Json.str(dev, "id"), null), dev);
+    }
+
+    private static Map<String, Object> parse(String s, Map<String, Object> dev) {
+        Map<String, Object> h = parse(s);
+        h.put("id", Json.str(dev, "id"));
+        h.put("name", Json.str(dev, "name", "Licznik"));
+        return h;
+    }
+
+    private static void saveHistory(Context c, Map<String, Object> h) {
+        prefs(c).edit().putString("meter_history_" + Json.str(h, "id"), Json.write(h)).apply();
+    }
+
+    /** Dociąga ostatnie dni z dziennika chmury. Zwraca liczbę uzupełnionych dni. */
+    static synchronized int backfill(Context c) throws TuyaException {
+        Map<String, Object> dev = device(c);
+        String dp = dev == null ? null : EnergyMeter.totalDp(dev);
+        if (dp == null) throw new TuyaException(TuyaException.Kind.CLOUD, "Ten licznik nie podaje stanu kWh");
+        Map<String, Object> cfg = parse(prefs(c).getString("k_cloud", null));
+        if (Json.str(cfg, "accessId", "").isEmpty() || Json.str(cfg, "secret", "").isEmpty())
+            throw new TuyaException(TuyaException.Kind.CLOUD, "Najpierw wpisz w ustawieniach dane do chmury Tuya");
+        refresh(c);
+        String id = Json.str(dev, "id");
+        TuyaCloud cloud = new TuyaCloud(Json.str(cfg, "region", "eu"), Json.str(cfg, "accessId"), Json.str(cfg, "secret"));
+        cloud.useToken(prefs(c).getString("cloud_token", null));
+        // w chmurze ten sam punkt może mieć inną nazwę
+        String code = null;
+        List<Object> all = cloud.status(id);
+        if (all != null) for (Object o : all) {
+            @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
+            if (dp.equals(String.valueOf(Json.num(m, "dp_id", -1)))) code = Json.str(m, "code");
+        }
+        if (code == null) throw new TuyaException(TuyaException.Kind.CLOUD, "Chmura Tuya nie udostępnia stanu tego licznika");
+        long now = System.currentTimeMillis();
+        TreeMap<Long, Double> points = new TreeMap<>();
+        for (long m : EnergyHistory.midnights(now, ZoneId.systemDefault())) {
+            TreeMap<Long, Double> w = cloud.reportLog(id, code, m - 1800_000L, Math.min(now, m + 1800_000L));
+            if (w.floorEntry(m) == null || w.ceilingEntry(m) == null) w.putAll(cloud.reportLog(id, code, m - 6 * 3600_000L, Math.min(now, m + 6 * 3600_000L)));
+            for (Map.Entry<Long, Double> e : java.util.Arrays.asList(w.floorEntry(m), w.ceilingEntry(m))) {
+                if (e == null) continue;
+                Double kwh = EnergyMeter.read(dev, Json.map(dp, e.getValue())).totalKwh;
+                if (kwh != null) points.put(e.getKey(), kwh);
+            }
+        }
+        prefs(c).edit().putString("cloud_token", cloud.token()).apply();
+        Map<String, Object> h = history(c, dev);
+        int n = EnergyHistory.backfill(h, points, ZoneId.systemDefault());
+        saveHistory(c, h);
+        return n;
     }
 
     private static Map<String, Object> fail(Context c, Map<String, Object> dev, String error) {

@@ -1,3 +1,4 @@
+import pl.zooolw.tuyapilot.core.EnergyHistory;
 import pl.zooolw.tuyapilot.core.EnergyLog;
 import pl.zooolw.tuyapilot.core.EnergyMeter;
 import pl.zooolw.tuyapilot.core.Json;
@@ -41,6 +42,7 @@ public class CoreTests {
             run("JSON: zapis i odczyt", CoreTests::json);
             run("odczyt licznika energii", CoreTests::meterReading);
             run("zużycie dziś i w miesiącu", CoreTests::energyLog);
+            run("historia dni", CoreTests::energyHistory);
             run("stan licznika z chmury", CoreTests::cloudStatus);
             run("Klucz UDP", CoreTests::udpKey);
             run("Pakiety zgodne z tinytuya (3.1–3.5)", CoreTests::vectors);
@@ -345,6 +347,38 @@ public class CoreTests {
         near(6.5, EnergyLog.today(s), "dalej liczy");
     }
 
+    static double dayOf(Map<String, Object> h, String d) { Object v = Json.obj(h, "days").get(d); return v == null ? -1 : ((Number) v).doubleValue(); }
+
+    static void energyHistory() {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Warsaw");
+        Map<String, Object> log = Json.map();
+        EnergyLog.add(log, 100, at("2026-12-29T10:00"), z);
+        EnergyLog.add(log, 103, at("2026-12-29T16:00"), z);
+        Map<String, Object> h = Json.map();
+        EnergyHistory.seed(h, log);
+        EnergyHistory.add(h, 104, at("2026-12-29T17:00"), z);
+        near(4, dayOf(h, "2026-12-29"), "przejęty dzień");
+        // dziennik chmury: stany tuż przed północą i tuż po niej
+        java.util.TreeMap<Long, Double> p = new java.util.TreeMap<>();
+        p.put(at("2026-12-26T23:59"), 70.0); p.put(at("2026-12-27T00:01"), 70.0);
+        p.put(at("2026-12-27T23:59"), 82.0); p.put(at("2026-12-28T00:01"), 82.0);
+        p.put(at("2026-12-28T23:59"), 97.0); p.put(at("2026-12-29T00:01"), 97.0);
+        h = Json.parseObject(Json.write(h));
+        eq(3, EnergyHistory.backfill(h, p, z), "uzupełnione dni");
+        near(12, dayOf(h, "2026-12-27"), "27.12"); near(15, dayOf(h, "2026-12-28"), "28.12"); near(7, dayOf(h, "2026-12-29"), "29.12 od północy");
+        near(-1, dayOf(h, "2026-12-26"), "bez niepełnego dnia");
+        check(Json.obj(h, "est").isEmpty(), "dni dokładne");
+        eq(0, EnergyHistory.backfill(h, p, z), "powtórzenie nic nie zmienia");
+        near(104, ((Number) h.get("last")).doubleValue(), "ostatni stan bez zmian");
+        // przerwa przez północ, wyzerowanie licznika
+        EnergyHistory.add(h, 114, at("2026-12-30T07:00"), z);
+        near(12, dayOf(h, "2026-12-29"), "połowa przerwy"); near(5, dayOf(h, "2026-12-30"), "druga połowa");
+        eq(true, Json.obj(h, "est").get("2026-12-30"), "przybliżone");
+        EnergyHistory.add(h, 0, at("2026-12-30T08:00"), z); EnergyHistory.add(h, 2, at("2026-12-30T09:00"), z);
+        near(7, dayOf(h, "2026-12-30"), "po wyzerowaniu");
+        eq(7, EnergyHistory.midnights(at("2026-12-30T09:00"), z).size(), "północe");
+    }
+
     static void cloudStatus() throws Exception {
         int port = freePort();
         startCloud(port, "acc1d", "s3cr3t");
@@ -356,6 +390,7 @@ public class CoreTests {
         Map<String, Object> kws = meter("-", "", 0, "-", "", 0, "power_a", "W", 1, "-", "", 0, "energy_forword_a", "kWh", 3);
         r = EnergyMeter.read(kws, EnergyMeter.fromCloud(kws, c.status("bf0000000000000meter")));
         near(24.6, r.powerW, "KWS moc z chmury"); near(1501.852, r.totalKwh, "KWS stan z chmury");
+        eq(Map.of(5000L, 1001.0, 9000L, 1000.0), c.reportLog("bf0000000000000meter", "energy", 5000, 9000), "dziennik");
         eq("tok-123", c.token(), "token do ponownego użycia");
     }
 

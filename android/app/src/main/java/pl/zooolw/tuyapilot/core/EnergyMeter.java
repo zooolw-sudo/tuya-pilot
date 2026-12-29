@@ -92,6 +92,12 @@ public final class EnergyMeter {
         return out;
     }
 
+    /** Numer DP ze stanem licznika albo null. */
+    public static String totalDp(Map<String, Object> dev) {
+        for (String c : TOTALS) if (dp(dev, c) != null) return dp(dev, c);
+        return null;
+    }
+
     // ---------- pomocnicze ----------
 
     static String dp(Map<String, Object> dev, String code) {

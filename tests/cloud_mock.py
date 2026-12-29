@@ -119,6 +119,9 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/v2.0/cloud/thing/bf0000000000000meter/shadow/properties':
             return self.reply({'success': True, 'result': {'properties': [{'code': 'switch', 'dp_id': 16, 'value': True},
                 {'code': 'power', 'dp_id': 103, 'value': 246}, {'code': 'energy', 'dp_id': 105, 'value': 1501852}]}})
+        if u.path == '/v2.0/cloud/thing/bf0000000000000meter/report-logs':
+            a, b = int(q['start_time']), int(q['end_time'])
+            return self.reply({'success': True, 'result': {'has_more': False, 'logs': [{'code': q['codes'], 'event_time': x, 'value': str(1000 + n)} for n, x in enumerate((b, a))]}})
         if u.path == '/v1.0/iot-03/devices/bf00000000000000sock/status':
             return self.reply({'success': True, 'result': [{'code': 'switch_1', 'value': True}, {'code': 'cur_power', 'value': 1234}, {'code': 'cur_voltage', 'value': 2310}]})
         if u.path.startswith('/v1.1/devices/') and u.path.endswith('/specifications'):

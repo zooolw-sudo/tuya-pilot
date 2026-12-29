@@ -320,6 +320,26 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Zapisane zużycie licznika dzień po dniu. */
+        @JavascriptInterface
+        public String meterHistory() {
+            Map<String, Object> dev = MeterReader.device(MainActivity.this);
+            return dev == null ? null : Json.write(MeterReader.history(MainActivity.this, dev));
+        }
+
+        @JavascriptInterface
+        public void meterBackfill(final String reqId) {
+            pool.execute(() -> {
+                try {
+                    reply(reqId, Json.map("ok", true, "data", MeterReader.backfill(MainActivity.this)));
+                } catch (TuyaException e) {
+                    reply(reqId, error(e));
+                } catch (Exception e) {
+                    reply(reqId, Json.map("ok", false, "kind", "CLOUD", "error", "Błąd: " + e));
+                }
+            });
+        }
+
         @JavascriptInterface
         public void detect(final String reqId, final String devJson) {
             pool.execute(() -> {

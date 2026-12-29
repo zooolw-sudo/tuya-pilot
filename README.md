@@ -11,6 +11,7 @@ Aplikacja na Androida do sterowania urządzeniami Tuya / Smart Life: gniazdami, 
 - **Oświetlenie:** włączanie, jasność, barwa bieli, kolor (odcień i nasycenie).
 - **Brama garażowa:** stan z czujnika (otwarta / zamknięta), przyciski „Otwórz” i „Zamknij”. Każdy trzeba **przytrzymać przez sekundę**, żeby brama nie otworzyła się przypadkiem w kieszeni. Po komendzie aplikacja śledzi czujnik, aż brama skończy ruch.
 - **Widget licznika energii** na ekran telefonu: pobór mocy teraz, zużycie dziś i w tym miesiącu, koszt, stan licznika. Dodasz go w **Ustawienia → Widget licznika energii**. Odświeża się co ok. 15 minut i po stuknięciu ↻. Czyta licznik lokalnie, a gdy to niemożliwe, z chmury Tuya (wtedy potrzebny jest aktywny okres próbny IoT Core).
+- **Historia zużycia** z licznika: wykres i tabela dni (30) oraz miesięcy (12), z kosztem. Zapisuje się od pierwszego odczytu, a ostatnie dni można uzupełnić z chmury Tuya (darmowy dziennik ma 7 dni).
 - **Wszystkie punkty danych (DP)** każdego urządzenia, z opisami z chmury, także te bez osobnego ekranu (np. zachowanie po zaniku prądu).
 - Protokół lokalny Tuya w wersjach **3.1, 3.3, 3.4 i 3.5**, z automatycznym rozpoznawaniem wersji.
 - Wyszukiwanie urządzeń w sieci (adres IP i wersja).

@@ -190,6 +190,19 @@ details.dps[open] summary::before{content:"▾ "}
 .chip{border:1px solid var(--line);background:transparent;border-radius:999px;padding:7px 12px;cursor:pointer;font-size:14px}
 .chip.sel{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 
+/* historia zużycia */
+.bars{display:flex;align-items:flex-end;gap:2px;height:170px;border-bottom:1px solid var(--line);touch-action:manipulation}
+.bars button{flex:1 1 0;min-width:0;height:100%;padding:0;border:0;background:none;display:flex;align-items:flex-end;justify-content:center;cursor:pointer}
+.bars i{display:block;width:100%;max-width:24px;background:var(--accent);opacity:.55;border-radius:4px 4px 0 0}
+.bars .sel i{opacity:1}
+.bar-x{display:flex;gap:2px;font:11px var(--f-mono);color:var(--muted);margin-top:-8px}
+.bar-x span{flex:1 1 0;min-width:0;white-space:nowrap;overflow:visible;text-align:center;display:flex;justify-content:center}
+.pick{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px}
+.pick b{white-space:nowrap} .pick span{color:var(--muted);font-size:14px} .pick b{font:600 24px/1.1 var(--f-display);letter-spacing:.03em}
+.hist-t{width:100%;border-collapse:collapse;font-size:14px}
+.hist-t td,.hist-t th{padding:8px 0;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+.hist-t th{font-weight:400;color:var(--muted);font-size:13px} .hist-t td:first-child,.hist-t th:first-child{text-align:left}
+
 /* ekran ustawień */
 .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;z-index:10;-webkit-overflow-scrolling:touch}
 .sheet .app{gap:14px}
@@ -287,7 +300,7 @@ details.off[open]{gap:0}
       <p>Pobór mocy oraz zużycie dziś i w tym miesiącu na ekranie telefonu. Odświeża się co ok. 15 minut. W domu czyta licznik lokalnie, poza domem przez Tailscale albo z chmury Tuya.</p>
       <div class="field"><label for="wDev">Licznik</label><select id="wDev"></select></div>
       <div class="field"><label for="wPrice">Cena 1 kWh w zł (puste = bez kosztu)</label><input id="wPrice" inputmode="decimal" placeholder="np. 1,10" autocomplete="off"></div>
-      <div class="actions"><button class="btn primary" id="wPin">Dodaj widget do ekranu</button><button class="btn" id="wRead">Odczytaj teraz</button></div>
+      <div class="actions"><button class="btn primary" id="wPin">Dodaj widget do ekranu</button><button class="btn" id="wRead">Odczytaj teraz</button><button class="btn" id="wHist">Historia</button></div>
       <p id="wMsg" hidden></p>
     </section>
 
@@ -316,6 +329,24 @@ details.off[open]{gap:0}
       </div>
     </section>
     <div class="foot" id="ver"></div>
+  </div>
+</div>
+
+<!-- historia zużycia -->
+<div class="sheet" id="history" hidden>
+  <div class="app">
+    <div class="sheet-top">
+      <button class="icon-btn" data-close aria-label="Wstecz"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <h2>Historia zużycia</h2>
+    </div>
+    <div class="chips" id="hMode"><button class="chip sel" data-m="day">Dni</button><button class="chip" data-m="month">Miesiące</button></div>
+    <section class="panel" id="hChart"></section>
+    <section class="panel">
+      <p>Aplikacja zapisuje zużycie przy każdym odczycie. Chmura Tuya pamięta tylko ostatnie 7 dni i stąd można uzupełnić braki.</p>
+      <div class="actions"><button class="btn small" id="hFill">Uzupełnij z chmury</button></div>
+      <p id="hMsg" hidden></p>
+    </section>
+    <section class="panel" id="hTable"></section>
   </div>
 </div>
 
@@ -768,6 +799,7 @@ function body(dev, kind){
   else if (kind === 'light') h += lightBody(dev);
   else if (kind === 'socket') h += socketBody(dev);
   if (expanded[dev.id]) {
+    if (dpByCode(dev, ['forward_energy_total','total_forward_energy','energy_forword_a','energy_forward_a'])) h += '<div class="actions"><button class="btn small primary" data-act="history">Historia zużycia</button></div>';
     h += dpsBody(dev);
     h += '<div class="actions"><button class="btn small" data-act="edit">Ustawienia urządzenia</button><button class="btn small" data-act="refresh">Odśwież</button></div>';
   }
@@ -899,6 +931,7 @@ $('sections').addEventListener('click', function(e){
     if (m[ld.mode] === 'colour' && ld.colour && !parseColour(s.dps[ld.colour])) m[ld.colour] = formatColour({h:30, s:1, v:1}, ld.v2);
     setDps(dev, m);
   } else if (act === 'edit') { openEditor(dev.id); }
+  else if (act === 'history') { openHistory(); }
   else if (act === 'refresh') { refresh(dev); }
   else if (act === 'ts') { e.preventDefault(); openTailscale(); }
 });
@@ -1136,6 +1169,65 @@ $('wRead').onclick = function(){
     msg($('wMsg'), s.name + ' (' + s.source + '): ' + out.join(', ') + '.' + (s.log ? '' : ' To urządzenie nie podaje stanu licznika, więc widget pokaże tylko moc.'));
   });
 };
+
+/* historia zużycia */
+var histMode = 'day', histPick = null;
+var MONTHS = ['sty','lut','mar','kwi','maj','cze','lip','sie','wrz','paź','lis','gru'];
+function iso(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function histLabel(k){ var p = k.split('-'); return p.length === 3 ? (+p[2]) + ' ' + MONTHS[p[1] - 1] : MONTHS[p[1] - 1] + ' ' + p[0]; }
+function kwh2(x){ return x.toLocaleString('pl-PL', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function money(kwh){ return (kwh * widgetCfg.price).toLocaleString('pl-PL', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' zł'; }
+function renderHistory(){
+  var h = {}; try{ h = JSON.parse((NATIVE && NATIVE.meterHistory && NATIVE.meterHistory()) || '{}') || {}; }catch(e){}
+  var days = h.days || {}, est = h.est || {}, keys = [], v = {}, rough = {}, now = new Date(), i;
+  if (histMode === 'day') {
+    for (i = 29; i >= 0; i--) keys.push(iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i)));
+    keys.forEach(function(k){ if (k in days) { v[k] = days[k]; rough[k] = !!est[k]; } });
+  } else {
+    for (i = 11; i >= 0; i--) keys.push(iso(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7));
+    Object.keys(days).forEach(function(d){ var k = d.slice(0, 7); if (keys.indexOf(k) >= 0) v[k] = (v[k] || 0) + days[d]; });
+    // miesiąc, w którym zaczęły się zapisy, jest niepełny
+    var first = Object.keys(days).sort()[0];
+    if (first && first.slice(8) !== '01') rough[first.slice(0, 7)] = true;
+  }
+  var have = keys.filter(function(k){ return k in v; });
+  Array.prototype.forEach.call($('hMode').children, function(c){ c.classList.toggle('sel', c.getAttribute('data-m') === histMode); });
+  if (!have.length) { $('hChart').innerHTML = '<p>Nie ma jeszcze zapisanych danych. Odczytaj licznik albo uzupełnij je z chmury.</p>'; $('hTable').hidden = true; return; }
+  if (have.indexOf(histPick) < 0) histPick = have[have.length - 1];
+  var max = Math.max.apply(null, have.map(function(k){ return v[k]; })) || 1, sum = have.reduce(function(a, k){ return a + v[k]; }, 0);
+  var cur = keys[keys.length - 1], full = have.filter(function(k){ return !rough[k] && k !== cur; });
+  var avg = full.length ? full.reduce(function(a, k){ return a + v[k]; }, 0) / full.length : null;
+  var step = histMode === 'day' ? 5 : 2;
+  $('hChart').innerHTML = '<div class="pick"><span>' + histLabel(histPick) + (histPick === cur ? ' (do teraz)' : '') + '</span><b>' + (rough[histPick] ? '≈ ' : '') + kwh2(v[histPick]) + ' kWh' + (widgetCfg.price ? ' · ' + money(v[histPick]) : '') + '</b></div>' +
+    '<div class="bars">' + keys.map(function(k){
+      return '<button data-k="' + k + '"' + (k in v ? '' : ' disabled') + (k === histPick ? ' class="sel"' : '') + ' aria-label="' + histLabel(k) + (k in v ? ': ' + num(v[k], 2) + ' kWh' : ': brak danych') + '">' +
+        (k in v ? '<i style="height:' + Math.max(1, v[k] / max * 100).toFixed(1) + '%"></i>' : '') + '</button>'; }).join('') + '</div>' +
+    '<div class="bar-x">' + keys.map(function(k, n){ return '<span>' + ((keys.length - 1 - n) % step === 0 ? (histMode === 'day' ? k.slice(8) + '.' + k.slice(5, 7) : MONTHS[k.slice(5) - 1]) : '') + '</span>'; }).join('') + '</div>' +
+    '<div class="meters"><div class="meter"><span>Razem ' + (histMode === 'day' ? '30 dni' : '12 mies.') + '</span><b>' + num(sum, 1) + ' kWh</b></div>' +
+    (avg != null ? '<div class="meter"><span>Średnio / ' + (histMode === 'day' ? 'dzień' : 'mies.') + '</span><b>' + num(avg, 1) + ' kWh</b></div>' : '') + '</div>';
+  $('hTable').hidden = false;
+  $('hTable').innerHTML = '<table class="hist-t"><tr><th>' + (histMode === 'day' ? 'Dzień' : 'Miesiąc') + '</th><th>kWh</th>' + (widgetCfg.price ? '<th>Koszt</th>' : '') + '</tr>' +
+    have.slice().reverse().map(function(k){ return '<tr><td>' + histLabel(k) + '</td><td>' + (rough[k] ? '≈ ' : '') + kwh2(v[k]) + '</td>' + (widgetCfg.price ? '<td>' + money(v[k]) + '</td>' : '') + '</tr>'; }).join('') + '</table>' +
+    (have.some(function(k){ return rough[k]; }) ? '<p>≈ okres niepełny albo przybliżony, bo była przerwa w odczytach.</p>' : '');
+}
+function fillHistory(auto){
+  var b = $('hFill'); b.disabled = true; msg($('hMsg'), 'Pobieram dane z chmury…');
+  call('meterBackfill').then(function(r){
+    b.disabled = false;
+    if (!r.ok) { msg($('hMsg'), r.error || 'Nie udało się.', true); note('historia: ' + r.error); return; }
+    store.set('histFilled', true);
+    msg($('hMsg'), r.data ? 'Uzupełniono dni: ' + r.data + '.' : 'Nie było czego uzupełnić.');
+    renderHistory();
+  });
+}
+function openHistory(){
+  $('hMsg').hidden = true; histPick = null; renderHistory(); openSheet('history');
+  if (!store.get('histFilled', false) && cloudCfg.accessId && cloudCfg.secret) fillHistory();
+}
+$('wHist').onclick = openHistory;
+$('hFill').onclick = function(){ fillHistory(); };
+$('hMode').onclick = function(e){ var c = e.target.closest('.chip'); if (c) { histMode = c.getAttribute('data-m'); histPick = null; renderHistory(); } };
+$('hChart').onclick = function(e){ var b = e.target.closest('[data-k]'); if (b && !b.disabled) { histPick = b.getAttribute('data-k'); renderHistory(); } };
 
 /* wyszukiwanie w sieci */
 function scan(silent){

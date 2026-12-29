@@ -81,6 +81,8 @@
     detect: function(id, devJson){ var d = JSON.parse(devJson); reply(id, {ok:true, data:{version:'3.3', dps:state[d.id] || {}, device22:false}}); },
     pinWidget: function(){ window.__calls.push(['pinWidget']); return true; },
     widgetRender: function(){ window.__calls.push(['widgetRender', mem['k_widget']]); },
+    meterHistory: function(){ var d = {}, e = {}, t = new Date(); for (var i = 45; i >= 0; i--) { if (i === 12) continue; var x = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i); var k = x.getFullYear() + '-' + ('0' + (x.getMonth() + 1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2); d[k] = 12 + 5 * Math.sin(i * 1.3) - (i === 0 ? 5 : 0); if (i === 45 || i === 11) e[k] = true; } return JSON.stringify({id:'bfmeter0000000001', days:d, est:e}); },
+    meterBackfill: function(id){ window.__calls.push(['meterBackfill']); reply(id, {ok:true, data:6}, 200); },
     meterRead: function(id){ reply(id, {ok:true, data:{name:'Licznik PC', source:'lokalnie', power:24.6, voltage:243.5, current:0.522, log:{last:1501.852}}}, 200); },
     scan: function(id){ reply(id, {ok:true, data:devs.slice(0, 6).map(function(d){ return {id:d.id, ip:d.ip, version:d.version}; }).concat([{id:'bfunknown000000001', ip:'192.168.1.90', version:'3.5'}])}, 400); },
     cloudImport: function(id, region, aid, sec){

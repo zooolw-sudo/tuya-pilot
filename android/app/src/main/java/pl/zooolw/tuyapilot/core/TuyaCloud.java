@@ -184,6 +184,22 @@ public class TuyaCloud {
         return Json.arr(get("/v1.0/iot-03/devices/" + deviceId + "/status", null), "result");
     }
 
+    /** Dziennik zgłoszeń jednego punktu: chwila → wartość. Darmowy dziennik sięga 7 dni. */
+    public java.util.TreeMap<Long, Double> reportLog(String deviceId, String code, long from, long to) throws TuyaException {
+        java.util.TreeMap<Long, Double> out = new java.util.TreeMap<>();
+        Map<String, Object> res = Json.obj(get("/v2.0/cloud/thing/" + deviceId + "/report-logs", Json.mapS("codes", code,
+                "start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100")), "result");
+        List<Object> logs = Json.arr(res, "logs");
+        if (logs != null) for (Object o : logs) {
+            if (!(o instanceof Map)) continue;
+            Map<String, Object> m = cast(o);
+            try {
+                out.put(Json.num(m, "event_time", 0), Double.parseDouble(String.valueOf(m.get("value"))));
+            } catch (NumberFormatException ignored) { }
+        }
+        return out;
+    }
+
     // ---------- urządzenia ----------
 
     /**
