@@ -121,17 +121,21 @@ class H(BaseHTTPRequestHandler):
                 {'code': 'power', 'dp_id': 103, 'value': 246}, {'code': 'energy', 'dp_id': 105, 'value': 1501852}]}})
         if u.path == '/v2.0/cloud/thing/bf000000000000nolog/report-logs':
             return self.reply({'success': False, 'code': 28841105, 'msg': 'No permissions. This project is not authorized to call this API.'})
-        if u.path == '/v2.0/cloud/thing/bf00000000000expired/report-logs':
+        if u.path.startswith('/v2.0/cloud/thing/') and u.path.endswith('/report-logs'):
             return self.reply({'success': False, 'code': 28841105, 'msg': 'No permissions. This project is not authorized to call this API.'})
-        if u.path == '/v1.0/devices/bf00000000000expired/logs':
-            return self.reply({'success': False, 'code': 28841002, 'msg': 'No permissions. Your subscription to cloud development plan has expired.'})
-        if u.path == '/v1.0/iot-03/devices/bf00000000000expired/report-logs':
-            return self.reply({'success': True, 'result': {'logs': [{'code': q['codes'], 'event_time': int(q['end_time']), 'value': '1600'}]}})
-        if u.path == '/v1.0/devices/bf000000000000nolog/logs' and q.get('type') == '7':
-            return self.reply({'success': True, 'result': {'logs': [{'code': q['codes'], 'event_id': 7, 'event_time': int(q['end_time']), 'value': '1500'}]}})
-        if u.path == '/v2.0/cloud/thing/bf0000000000000meter/report-logs':
+        if u.path == '/v1.0/devices/bf0000000000000meter/logs':
+            if 'codes' in q:
+                return self.reply({'success': False, 'code': 40000308, 'msg': 'command or value not support'})
+            # od najnowszych, po 100: moc co 5 s, stan licznika co 20 minut (o :10, :30, :50)
             a, b = int(q['start_time']), int(q['end_time'])
-            return self.reply({'success': True, 'result': {'has_more': False, 'logs': [{'code': q['codes'], 'event_time': x, 'value': str(1000 + n)} for n, x in enumerate((b, a))]}})
+            t = int(q.get('start_row_key') or b)
+            t -= t % 5000
+            logs = []
+            while t >= a and len(logs) < 100:
+                e = t % 1200000 == 600000
+                logs.append({'code': 'energy' if e else 'power', 'event_id': 7, 'event_time': t, 'value': str(t // 1200000 if e else 246)})
+                t -= 5000
+            return self.reply({'success': True, 'result': {'logs': logs, 'has_next': t >= a, 'next_row_key': str(t)}})
         if u.path == '/v1.0/iot-03/devices/bf00000000000000sock/status':
             return self.reply({'success': True, 'result': [{'code': 'switch_1', 'value': True}, {'code': 'cur_power', 'value': 1234}, {'code': 'cur_voltage', 'value': 2310}]})
         if u.path.startswith('/v1.1/devices/') and u.path.endswith('/specifications'):

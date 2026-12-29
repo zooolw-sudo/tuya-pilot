@@ -29,7 +29,7 @@ public final class EnergyHistory {
             if (now < from) return;
             double used = Math.max(0, kwh - num(h.get("last")));
             LocalDate a = day(from, zone);
-            LocalDate b = day(now, zone);
+            LocalDate b = day(Math.max(from, now - 1), zone); // odczyt równo o północy zamyka poprzedni dzień
             boolean rough = !a.equals(b) && now - from > EnergyLog.GAP;
             for (LocalDate d = a; !d.isAfter(b); d = d.plusDays(1)) {
                 long s = Math.max(from, start(d, zone));

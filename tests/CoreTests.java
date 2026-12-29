@@ -370,6 +370,14 @@ public class CoreTests {
         check(Json.obj(h, "est").isEmpty(), "dni dokładne");
         eq(0, EnergyHistory.backfill(h, p, z), "powtórzenie nic nie zmienia");
         near(104, ((Number) h.get("last")).doubleValue(), "ostatni stan bez zmian");
+        // stany dokładnie o północy, jak z dziennika chmury
+        Map<String, Object> hm = Json.map();
+        EnergyHistory.add(hm, 104, at("2026-12-29T17:00"), z);
+        java.util.TreeMap<Long, Double> mid = new java.util.TreeMap<>();
+        mid.put(at("2026-12-27T00:00"), 70.0); mid.put(at("2026-12-28T00:00"), 82.0); mid.put(at("2026-12-29T00:00"), 97.0);
+        eq(3, EnergyHistory.backfill(hm, mid, z), "dni z północy");
+        near(12, dayOf(hm, "2026-12-27"), "27.12 z północy"); near(15, dayOf(hm, "2026-12-28"), "28.12 z północy"); near(7, dayOf(hm, "2026-12-29"), "dziś z północy");
+        check(Json.obj(hm, "est").isEmpty(), "z północy dokładne: " + hm);
         // przerwa przez północ, wyzerowanie licznika
         EnergyHistory.add(h, 114, at("2026-12-30T07:00"), z);
         near(12, dayOf(h, "2026-12-29"), "połowa przerwy"); near(5, dayOf(h, "2026-12-30"), "druga połowa");
@@ -390,10 +398,12 @@ public class CoreTests {
         Map<String, Object> kws = meter("-", "", 0, "-", "", 0, "power_a", "W", 1, "-", "", 0, "energy_forword_a", "kWh", 3);
         r = EnergyMeter.read(kws, EnergyMeter.fromCloud(kws, c.status("bf0000000000000meter")));
         near(24.6, r.powerW, "KWS moc z chmury"); near(1501.852, r.totalKwh, "KWS stan z chmury");
-        eq(Map.of(5000L, 1001.0, 9000L, 1000.0), c.reportLog("bf0000000000000meter", "energy", 5000, 9000), "dziennik");
-        eq(Map.of(9000L, 1500.0), c.reportLog("bf000000000000nolog", "energy", 5000, 9000), "dziennik zapasowy");
-        eq(Map.of(9000L, 1600.0), c.reportLog("bf00000000000expired", "energy", 5000, 9000), "trzeci dziennik po wygasłej usłudze");
-        try { c.reportLog("bfbrak", "energy", 5000, 9000); check(false, "powinien być błąd"); } catch (TuyaException e) { System.out.println(e.getMessage()); check(e.getMessage().contains("Go to Authorize"), "podpowiedź: " + e.getMessage()); }
+        long noon = 1200000L * 1000;
+        eq(999.0, c.valueAt("bf0000000000000meter", java.util.Set.of("energy"), noon, v -> true), "stan z dziennika bez filtra, 10 minut wcześniej");
+        eq(null, c.valueAt("bf0000000000000meter", java.util.Set.of("energy"), noon, v -> v < 5), "odrzucone wartości");
+        check(c.seenCodes.contains("power"), "nazwy punktów");
+        try { c.valueAt("bfbrak", java.util.Set.of("energy"), noon, v -> true); check(false, "powinien być błąd"); }
+        catch (TuyaException e) { check(e.getMessage().contains("Go to Authorize"), "podpowiedź: " + e.getMessage()); }
         eq("tok-123", c.token(), "token do ponownego użycia");
     }
 

@@ -185,40 +185,68 @@ public class TuyaCloud {
         return Json.arr(get("/v1.0/iot-03/devices/" + deviceId + "/status", null), "result");
     }
 
-    /** Dziennik zgłoszeń jednego punktu: chwila → wartość. Darmowy dziennik sięga 7 dni. */
-    public java.util.TreeMap<Long, Double> reportLog(String deviceId, String code, long from, long to) throws TuyaException {
-        java.util.TreeMap<Long, Double> out = new java.util.TreeMap<>();
-        Map<String, Object> res = Json.obj(logs(deviceId, code, from, to), "result");
-        List<Object> logs = Json.arr(res, "logs");
-        if (logs != null) for (Object o : logs) {
-            if (!(o instanceof Map)) continue;
-            Map<String, Object> m = cast(o);
-            try {
-                out.put(Json.num(m, "event_time", 0), Double.parseDouble(String.valueOf(m.get("value"))));
-            } catch (NumberFormatException ignored) { }
-        }
-        return out;
-    }
-
     /** Który adres dziennika działa w tym projekcie (zależy od włączonych usług). */
     private int logApi = 0;
+    /** Nazwy punktów napotkane w dzienniku – do diagnostyki. */
+    public final java.util.TreeSet<String> seenCodes = new java.util.TreeSet<>();
 
-    private Map<String, Object> logs(String deviceId, String code, long from, long to) throws TuyaException {
+    /**
+     * Ostatnia wartość jednego z punktów zgłoszona najpóźniej w podanej chwili (najwyżej 6 h wcześniej) albo null.
+     * Szuka w coraz szerszym oknie, bo dziennik może mieć wpisy innych punktów co kilka sekund.
+     */
+    public Double valueAt(String deviceId, java.util.Set<String> codes, long at, java.util.function.DoublePredicate ok) throws TuyaException {
+        long to = at;
+        for (long back : new long[]{3 * 60_000L, 30 * 60_000L, 6 * 3600_000L}) {
+            String row = null;
+            Double best = null;
+            long bestAt = -1;
+            for (int page = 0; page < 8; page++) {
+                Map<String, Object> res = Json.obj(logs(deviceId, codes, at - back, to, row), "result");
+                List<Object> list = Json.arr(res, "logs");
+                if (list == null || list.isEmpty()) break;
+                long first = -1, last = -1;
+                for (Object o : list) {
+                    if (!(o instanceof Map)) continue;
+                    Map<String, Object> m = cast(o);
+                    long t = Json.num(m, "event_time", 0);
+                    if (first < 0) first = t;
+                    last = t;
+                    String code = Json.str(m, "code", "");
+                    if (!code.isEmpty()) seenCodes.add(code);
+                    if (!codes.contains(code) || t > at || t <= bestAt) continue;
+                    try {
+                        double v = Double.parseDouble(String.valueOf(m.get("value")));
+                        if (ok.test(v)) { best = v; bestAt = t; }
+                    } catch (NumberFormatException ignored) { }
+                }
+                // od najnowszych: pierwsze trafienie jest najbliższe szukanej chwili
+                if (best != null && first >= last) return best;
+                boolean more = Json.bool(res, "has_next", Json.bool(res, "has_more", false));
+                row = Json.str(res, "next_row_key", Json.str(res, "last_row_key", ""));
+                if (!more || row == null || row.isEmpty()) break;
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    private Map<String, Object> logs(String deviceId, java.util.Set<String> codes, long from, long to, String row) throws TuyaException {
         String[] paths = {"/v2.0/cloud/thing/" + deviceId + "/report-logs", "/v1.0/devices/" + deviceId + "/logs",
                 "/v1.0/iot-03/devices/" + deviceId + "/report-logs"};
         String[] names = {"IoT Core", "Smart Home Basic Service", "Device Log Query"};
         StringBuilder why = new StringBuilder();
         for (; logApi < paths.length; logApi++) {
-            Map<String, String> q = Json.mapS("codes", code, "start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100");
-            if (logApi == 1) q.put("type", "7"); // 7 – zgłoszenia wartości
+            Map<String, String> q = Json.mapS("start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100");
+            // ten adres zna tylko standardowe nazwy punktów, więc pytamy o wszystkie zgłoszenia (typ 7)
+            if (logApi == 1) q.put("type", "7");
+            else q.put("codes", String.join(",", codes));
+            if (row != null) q.put(logApi == 1 ? "start_row_key" : "last_row_key", row);
             try {
                 return get(paths[logApi], q);
             } catch (TuyaException e) {
                 String m = String.valueOf(e.getMessage());
                 if (m.contains("Brak połączenia")) throw e;
                 why.append("\n• ").append(names[logApi]).append(": ").append(m.contains("okres próbny") ? "wygasł okres próbny" : m.contains("28841105") ? "brak zgody dla projektu" : m);
-                java.util.regex.Matcher c = java.util.regex.Pattern.compile("kod (\\d+)").matcher(m);
-                if (c.find() && !why.toString().endsWith("(" + c.group() + ")")) why.append(" (").append(c.group()).append(")");
             }
         }
         logApi = 0;

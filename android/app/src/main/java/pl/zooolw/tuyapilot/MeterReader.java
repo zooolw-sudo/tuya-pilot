@@ -192,20 +192,23 @@ final class MeterReader {
         }
         // bez dostępu do nazw punktów: liczniki KWS nazywają stan „energy”
         if (code == null) code = dp.equals("105") ? "energy" : Json.str(Json.obj(Json.obj(dev, "mapping"), dp), "code");
-        long now = System.currentTimeMillis();
+        java.util.Set<String> codes = new java.util.LinkedHashSet<>();
+        codes.add(code);
+        if (dp.equals("105")) codes.add("add_ele"); // w KWS ten punkt powtarza stan licznika
+        // stan z przeszłości nie może być większy niż obecny; odsiewa też punkty o innym znaczeniu
+        Map<String, Object> h = history(c, dev);
+        final double total = h.get("last") instanceof Number ? ((Number) h.get("last")).doubleValue() : 0;
         TreeMap<Long, Double> points = new TreeMap<>();
-        for (long m : EnergyHistory.midnights(now, ZoneId.systemDefault())) {
-            TreeMap<Long, Double> w = cloud.reportLog(id, code, m - 1800_000L, Math.min(now, m + 1800_000L));
-            if (w.floorEntry(m) == null || w.ceilingEntry(m) == null) w.putAll(cloud.reportLog(id, code, m - 6 * 3600_000L, Math.min(now, m + 6 * 3600_000L)));
-            for (Map.Entry<Long, Double> e : java.util.Arrays.asList(w.floorEntry(m), w.ceilingEntry(m))) {
-                if (e == null) continue;
-                Double kwh = EnergyMeter.read(dev, Json.map(dp, e.getValue())).totalKwh;
-                if (kwh != null) points.put(e.getKey(), kwh);
-            }
+        for (long m : EnergyHistory.midnights(System.currentTimeMillis(), ZoneId.systemDefault())) {
+            Double raw = cloud.valueAt(id, codes, m, v -> {
+                Double k = EnergyMeter.read(dev, Json.map(dp, v)).totalKwh;
+                return k != null && k <= total + 0.01 && k >= total * 0.5;
+            });
+            if (raw != null) points.put(m, EnergyMeter.read(dev, Json.map(dp, raw)).totalKwh);
         }
         prefs(c).edit().putString("cloud_token", cloud.token()).apply();
-        if (points.isEmpty()) throw new TuyaException(TuyaException.Kind.CLOUD, "Dziennik chmury jest dostępny, ale nie ma w nim stanów tego licznika (punkt „" + code + "”)");
-        Map<String, Object> h = history(c, dev);
+        if (points.isEmpty()) throw new TuyaException(TuyaException.Kind.CLOUD, "Dziennik działa, ale nie ma w nim stanu licznika. "
+                + (cloud.seenCodes.isEmpty() ? "Jest pusty." : "Zawiera tylko: " + String.join(", ", cloud.seenCodes)));
         int n = EnergyHistory.backfill(h, points, ZoneId.systemDefault());
         saveHistory(c, h);
         return n;
