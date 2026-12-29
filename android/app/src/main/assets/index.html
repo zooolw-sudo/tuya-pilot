@@ -1281,9 +1281,14 @@ readNet();
 render();
 schedule();
 if (devices.length) {
-  // w domu przy brakujących adresach najpierw krótkie wyszukiwanie
-  var noIp = devices.some(function(d){ return !d.sub && !d.ip; });
-  if (net.wifi && noIp) scan(true); else refreshAll();
+  // najpierw stan urządzeń; sieć przeszukujemy dopiero potem i tylko wtedy, gdy jest czego szukać
+  refreshAll().then(function(){
+    var lost = devices.some(function(d){
+      if (d.sub || d.hidden) return false;
+      return d.ip ? L(d.id).kind === 'UNREACHABLE' : d.online !== false && !NO_LAN[d.category];
+    });
+    if (net.wifi && lost) scan(true);
+  });
 }
 window.__app = {devices:function(){ return devices; }, live:live, render:render, refreshAll:refreshAll, mergeDevices:mergeDevices, openSettings:openSettings, openEditor:openEditor};
 })();
