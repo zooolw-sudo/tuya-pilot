@@ -160,6 +160,7 @@ public class TuyaCloud {
         if (code == 28841002 || code == 28841101 || lower.contains("subscription") || lower.contains("expired")) {
             return "Wygasł darmowy okres próbny usługi IoT Core. Przedłuż go na iot.tuya.com: Cloud → Project Management → przy IoT Core „Extend trial period” (zatwierdzenie trwa kilka minut).";
         }
+        if (code == 28841105) return "Projekt Tuya nie ma włączonej usługi potrzebnej do tej operacji (kod 28841105).";
         if (code == 1100 || code == 1109) return "Chmura Tuya: błędne dane w żądaniu (" + m + ").";
         if (code == 2009) return "To urządzenie nie ma opisu punktów danych w chmurze.";
         return "Chmura Tuya: " + (m.isEmpty() ? "błąd" : m) + (code >= 0 ? " (kod " + code + ")" : "");
@@ -187,8 +188,7 @@ public class TuyaCloud {
     /** Dziennik zgłoszeń jednego punktu: chwila → wartość. Darmowy dziennik sięga 7 dni. */
     public java.util.TreeMap<Long, Double> reportLog(String deviceId, String code, long from, long to) throws TuyaException {
         java.util.TreeMap<Long, Double> out = new java.util.TreeMap<>();
-        Map<String, Object> res = Json.obj(get("/v2.0/cloud/thing/" + deviceId + "/report-logs", Json.mapS("codes", code,
-                "start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100")), "result");
+        Map<String, Object> res = Json.obj(logs(deviceId, code, from, to), "result");
         List<Object> logs = Json.arr(res, "logs");
         if (logs != null) for (Object o : logs) {
             if (!(o instanceof Map)) continue;
@@ -198,6 +198,29 @@ public class TuyaCloud {
             } catch (NumberFormatException ignored) { }
         }
         return out;
+    }
+
+    /** Który adres dziennika działa w tym projekcie (zależy od włączonych usług). */
+    private int logApi = 0;
+
+    private Map<String, Object> logs(String deviceId, String code, long from, long to) throws TuyaException {
+        String[] paths = {"/v2.0/cloud/thing/" + deviceId + "/report-logs", "/v1.0/devices/" + deviceId + "/logs",
+                "/v1.0/iot-03/devices/" + deviceId + "/report-logs"};
+        while (true) {
+            Map<String, String> q = Json.mapS("codes", code, "start_time", String.valueOf(from), "end_time", String.valueOf(to), "size", "100");
+            if (logApi == 1) q.put("type", "7"); // 7 – zgłoszenia wartości
+            try {
+                return get(paths[logApi], q);
+            } catch (TuyaException e) {
+                String m = String.valueOf(e.getMessage());
+                if (m.contains("okres próbny") || m.contains("Brak połączenia")) throw e;
+                if (logApi == paths.length - 1) {
+                    throw new TuyaException(TuyaException.Kind.CLOUD, "Projekt Tuya nie ma dostępu do dziennika urządzeń. Na platform.tuya.com otwórz projekt → "
+                            + "Service API → Go to Authorize i włącz IoT Core oraz Smart Home Basic Service. Szczegóły: " + m);
+                }
+                logApi++;
+            }
+        }
     }
 
     // ---------- urządzenia ----------

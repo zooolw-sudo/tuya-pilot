@@ -119,6 +119,10 @@ class H(BaseHTTPRequestHandler):
         if u.path == '/v2.0/cloud/thing/bf0000000000000meter/shadow/properties':
             return self.reply({'success': True, 'result': {'properties': [{'code': 'switch', 'dp_id': 16, 'value': True},
                 {'code': 'power', 'dp_id': 103, 'value': 246}, {'code': 'energy', 'dp_id': 105, 'value': 1501852}]}})
+        if u.path == '/v2.0/cloud/thing/bf000000000000nolog/report-logs':
+            return self.reply({'success': False, 'code': 28841105, 'msg': 'No permissions. This project is not authorized to call this API.'})
+        if u.path == '/v1.0/devices/bf000000000000nolog/logs' and q.get('type') == '7':
+            return self.reply({'success': True, 'result': {'logs': [{'code': q['codes'], 'event_id': 7, 'event_time': int(q['end_time']), 'value': '1500'}]}})
         if u.path == '/v2.0/cloud/thing/bf0000000000000meter/report-logs':
             a, b = int(q['start_time']), int(q['end_time'])
             return self.reply({'success': True, 'result': {'has_more': False, 'logs': [{'code': q['codes'], 'event_time': x, 'value': str(1000 + n)} for n, x in enumerate((b, a))]}})

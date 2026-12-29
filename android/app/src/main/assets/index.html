@@ -197,6 +197,7 @@ details.dps[open] summary::before{content:"▾ "}
 .bars .sel i{opacity:1}
 .bar-x{display:flex;gap:2px;font:11px var(--f-mono);color:var(--muted);margin-top:-8px}
 .bar-x span{flex:1 1 0;min-width:0;white-space:nowrap;overflow:visible;text-align:center;display:flex;justify-content:center}
+.bar-x span:last-child{justify-content:flex-end}
 .pick{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:10px}
 .pick b{white-space:nowrap} .pick span{color:var(--muted);font-size:14px} .pick b{font:600 24px/1.1 var(--f-display);letter-spacing:.03em}
 .hist-t{width:100%;border-collapse:collapse;font-size:14px}
@@ -1203,7 +1204,7 @@ function renderHistory(){
       return '<button data-k="' + k + '"' + (k in v ? '' : ' disabled') + (k === histPick ? ' class="sel"' : '') + ' aria-label="' + histLabel(k) + (k in v ? ': ' + num(v[k], 2) + ' kWh' : ': brak danych') + '">' +
         (k in v ? '<i style="height:' + Math.max(1, v[k] / max * 100).toFixed(1) + '%"></i>' : '') + '</button>'; }).join('') + '</div>' +
     '<div class="bar-x">' + keys.map(function(k, n){ return '<span>' + ((keys.length - 1 - n) % step === 0 ? (histMode === 'day' ? k.slice(8) + '.' + k.slice(5, 7) : MONTHS[k.slice(5) - 1]) : '') + '</span>'; }).join('') + '</div>' +
-    '<div class="meters"><div class="meter"><span>Razem ' + (histMode === 'day' ? '30 dni' : '12 mies.') + '</span><b>' + num(sum, 1) + ' kWh</b></div>' +
+    '<div class="meters"><div class="meter"><span>Razem ' + (histMode === 'day' ? '30 dni' : '12 mies.') + '</span><b>' + num(sum, sum < 10 ? 2 : 1) + ' kWh</b></div>' +
     (avg != null ? '<div class="meter"><span>Średnio / ' + (histMode === 'day' ? 'dzień' : 'mies.') + '</span><b>' + num(avg, 1) + ' kWh</b></div>' : '') + '</div>';
   $('hTable').hidden = false;
   $('hTable').innerHTML = '<table class="hist-t"><tr><th>' + (histMode === 'day' ? 'Dzień' : 'Miesiąc') + '</th><th>kWh</th>' + (widgetCfg.price ? '<th>Koszt</th>' : '') + '</tr>' +

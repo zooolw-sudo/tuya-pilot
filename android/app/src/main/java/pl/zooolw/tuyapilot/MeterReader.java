@@ -180,12 +180,18 @@ final class MeterReader {
         cloud.useToken(prefs(c).getString("cloud_token", null));
         // w chmurze ten sam punkt może mieć inną nazwę
         String code = null;
-        List<Object> all = cloud.status(id);
+        List<Object> all = null;
+        try {
+            all = cloud.status(id);
+        } catch (TuyaException e) {
+            if (String.valueOf(e.getMessage()).contains("okres próbny") || String.valueOf(e.getMessage()).contains("Brak połączenia")) throw e;
+        }
         if (all != null) for (Object o : all) {
             @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
             if (dp.equals(String.valueOf(Json.num(m, "dp_id", -1)))) code = Json.str(m, "code");
         }
-        if (code == null) throw new TuyaException(TuyaException.Kind.CLOUD, "Chmura Tuya nie udostępnia stanu tego licznika");
+        // bez dostępu do nazw punktów: liczniki KWS nazywają stan „energy”
+        if (code == null) code = dp.equals("105") ? "energy" : Json.str(Json.obj(Json.obj(dev, "mapping"), dp), "code");
         long now = System.currentTimeMillis();
         TreeMap<Long, Double> points = new TreeMap<>();
         for (long m : EnergyHistory.midnights(now, ZoneId.systemDefault())) {
@@ -198,6 +204,7 @@ final class MeterReader {
             }
         }
         prefs(c).edit().putString("cloud_token", cloud.token()).apply();
+        if (points.isEmpty()) throw new TuyaException(TuyaException.Kind.CLOUD, "Dziennik chmury jest dostępny, ale nie ma w nim stanów tego licznika (punkt „" + code + "”)");
         Map<String, Object> h = history(c, dev);
         int n = EnergyHistory.backfill(h, points, ZoneId.systemDefault());
         saveHistory(c, h);
