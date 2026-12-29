@@ -295,6 +295,11 @@ public class CoreTests {
         near(241.5, r.voltage, "napięcie"); near(0.521, r.current, "prąd"); near(240, r.powerW, "moc"); near(9936.54, r.totalKwh, "stan");
         near(-240, EnergyMeter.read(one, Json.map("103", 240L, "105", "REVERSE")).powerW, "oddawanie");
 
+        // KWS-302WF: prawdziwy odczyt z licznika, opis jak w index.html
+        Map<String, Object> kws = meter("voltage_a", "V", 1, "current_a", "A", 3, "power_a", "W", 1, "-", "", 0, "energy_forword_a", "kWh", 3);
+        r = EnergyMeter.read(kws, Json.map("16", true, "101", 2435L, "102", 522L, "103", 246L, "104", 59999L, "105", 1501852L, "106", 19L));
+        near(243.5, r.voltage, "KWS napięcie"); near(0.522, r.current, "KWS prąd"); near(24.6, r.powerW, "KWS moc"); near(1501.852, r.totalKwh, "KWS stan");
+
         near(1530, EnergyMeter.read(meter("total_power", "kW", 3), Json.map("101", 1530L)).powerW, "kW na W");
 
         // 230,0 V; 5,000 A; 1150 W w każdej z trzech faz
@@ -348,6 +353,9 @@ public class CoreTests {
         Map<String, Object> sock = meter("cur_power", "W", 1, "cur_voltage", "V", 1);
         EnergyMeter.Reading r = EnergyMeter.read(sock, EnergyMeter.fromCloud(sock, c.status("bf00000000000000sock")));
         near(123.4, r.powerW, "moc z chmury"); near(231, r.voltage, "napięcie z chmury");
+        Map<String, Object> kws = meter("-", "", 0, "-", "", 0, "power_a", "W", 1, "-", "", 0, "energy_forword_a", "kWh", 3);
+        r = EnergyMeter.read(kws, EnergyMeter.fromCloud(kws, c.status("bf0000000000000meter")));
+        near(24.6, r.powerW, "KWS moc z chmury"); near(1501.852, r.totalKwh, "KWS stan z chmury");
         eq("tok-123", c.token(), "token do ponownego użycia");
     }
 

@@ -86,7 +86,7 @@ public final class EnergyMeter {
             @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
             String code = Json.str(m, "code");
             if (code == null) continue;
-            String dp = dp(dev, code);
+            String dp = m.get("dp_id") instanceof Number ? String.valueOf(Json.num(m, "dp_id", 0)) : dp(dev, code);
             out.put(dp == null ? code : dp, m.get("value"));
         }
         return out;

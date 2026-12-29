@@ -29,11 +29,7 @@
   };
   var METER = {
     '16': {code:'switch', type:'Boolean', values:{}, writable:true},
-    '101': {code:'voltage_a', type:'Integer', values:{unit:'V', min:0, max:3000, scale:1}, writable:false},
-    '102': {code:'current_a', type:'Integer', values:{unit:'mA', min:0, max:60000, scale:0}, writable:false},
-    '103': {code:'power_a', type:'Integer', values:{unit:'W', min:0, max:99999, scale:0}, writable:false},
-    '105': {code:'energy_forword_a', type:'Integer', values:{unit:'kW·h', min:0, max:99999999, scale:2}, writable:false},
-    '110': {code:'temp_current', type:'Integer', values:{unit:'°C', min:-200, max:1000, scale:1}, writable:false}
+    '44': {code:'online_state', type:'Enum', values:{}, writable:false}
   };
   var devs = [
     {id:'bfgarage0000000001', name:'Brama garażowa', key:'0123456789abcdef', ip:'192.168.1.41', version:'3.3', category:'ckmkzq', mapping:GARAGE, kind:'auto', garageMode:'two'},
@@ -55,7 +51,7 @@
     bfplug00000000001: {'1':true, '9':0, '17':12345, '18':2450, '19':5320, '20':2318, '38':'last'},
     bfplug00000000002: {'1':false, '9':0, '17':230, '18':0, '19':0, '20':2321, '38':'power_off'},
     bfstrip0000000001: {'1':true, '2':false, '3':true, '7':true},
-    bfmeter0000000001: {'16':true, '101':2415, '102':521, '103':240, '105':993654, '110':260}
+    bfmeter0000000001: {'16':true, '101':2435, '102':522, '103':246, '104':59999, '105':1501852, '106':19, '107':49, '108':-20, '109':85, '110':260, '115':50, '116':'2', '123':1501852}
   };
   var hash = location.hash || '';
   if (hash.indexOf('empty') < 0) mem['k_devices'] = JSON.stringify(devs);
@@ -85,7 +81,7 @@
     detect: function(id, devJson){ var d = JSON.parse(devJson); reply(id, {ok:true, data:{version:'3.3', dps:state[d.id] || {}, device22:false}}); },
     pinWidget: function(){ window.__calls.push(['pinWidget']); return true; },
     widgetRender: function(){ window.__calls.push(['widgetRender', mem['k_widget']]); },
-    meterRead: function(id){ reply(id, {ok:true, data:{name:'Licznik PC', source:'lokalnie', power:240, voltage:241.5, current:0.521, log:{last:9936.54}}}, 200); },
+    meterRead: function(id){ reply(id, {ok:true, data:{name:'Licznik PC', source:'lokalnie', power:24.6, voltage:243.5, current:0.522, log:{last:1501.852}}}, 200); },
     scan: function(id){ reply(id, {ok:true, data:devs.slice(0, 6).map(function(d){ return {id:d.id, ip:d.ip, version:d.version}; }).concat([{id:'bfunknown000000001', ip:'192.168.1.90', version:'3.5'}])}, 400); },
     cloudImport: function(id, region, aid, sec){
       window.__calls.push(['cloudImport', region, aid]);

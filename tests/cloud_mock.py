@@ -116,6 +116,9 @@ class H(BaseHTTPRequestHandler):
             if q.get('source_id') != 'eu1' or q.get('source_type') != 'tuyaUser':
                 return self.reply({'success': False, 'code': 1109, 'msg': 'param is illegal'})
             return self.reply({'success': True, 'result': {'list': BY_USER, 'has_more': False}})
+        if u.path == '/v2.0/cloud/thing/bf0000000000000meter/shadow/properties':
+            return self.reply({'success': True, 'result': {'properties': [{'code': 'switch', 'dp_id': 16, 'value': True},
+                {'code': 'power', 'dp_id': 103, 'value': 246}, {'code': 'energy', 'dp_id': 105, 'value': 1501852}]}})
         if u.path == '/v1.0/iot-03/devices/bf00000000000000sock/status':
             return self.reply({'success': True, 'result': [{'code': 'switch_1', 'value': True}, {'code': 'cur_power', 'value': 1234}, {'code': 'cur_voltage', 'value': 2310}]})
         if u.path.startswith('/v1.1/devices/') and u.path.endswith('/specifications'):

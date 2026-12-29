@@ -558,6 +558,27 @@ function payload(dev){
 }
 var SHORT_ERR = {UNREACHABLE:'brak połączenia', TIMEOUT:'nie odpowiada', BAD_KEY:'zły klucz lokalny', KEY_OR_VERSION:'zły klucz lub wersja', BAD_VERSION:'inna wersja protokołu', NO_IP:'brak adresu IP', PROTOCOL:'błąd komunikacji', NO_APP:'podgląd w przeglądarce'};
 
+/* Liczniki KWS-302WF / 303WF: chmura opisuje tylko włącznik, a pomiary są w punktach 101–107.
+   Opis dopisujemy po pierwszym odczycie, gdy zestaw punktów pasuje. */
+var KWS = {
+  '101': {code:'voltage_a', type:'Integer', values:{unit:'V', scale:1}},
+  '102': {code:'current_a', type:'Integer', values:{unit:'A', scale:3}},
+  '103': {code:'power_a', type:'Integer', values:{unit:'W', scale:1}},
+  '105': {code:'energy_forword_a', type:'Integer', values:{unit:'kWh', scale:3}},
+  '106': {code:'power_factor', type:'Integer', values:{unit:'', scale:2}},
+  '107': {code:'freq', type:'Integer', values:{unit:'Hz', scale:0}}
+};
+function describeMeter(dev){
+  var d = L(dev.id).dps, m = mapping(dev);
+  if (dev.category !== 'zndb' || (m['16'] || {}).code !== 'switch' || m['101']) return;
+  if (!['101','102','103','105','123'].every(function(k){ return typeof d[k] === 'number'; })) return;
+  dev.mapping = Object.assign({}, m);
+  for (var k in KWS) dev.mapping[k] = Object.assign({writable:false, local:true}, KWS[k]);
+  saveDevices(); note(dev.name + ': rozpoznano licznik KWS');
+  if (openSheets.indexOf('settings') >= 0) renderWidgetPanel();
+  if (NATIVE && NATIVE.meterRead) call('meterRead');
+}
+
 function applyResult(dev, r, merge){
   var s = L(dev.id);
   s.busy = false;
@@ -566,6 +587,7 @@ function applyResult(dev, r, merge){
     if (d.dps) s.dps = merge ? Object.assign({}, s.dps, d.dps) : d.dps;
     if (typeof d.device22 === 'boolean' && d.device22 !== !!dev.device22) { dev.device22 = d.device22; saveDevices(); }
     s.err = ''; s.kind = ''; s.at = Date.now();
+    describeMeter(dev);
   } else {
     s.err = r.error || 'błąd'; s.kind = r.kind || 'PROTOCOL';
     note(dev.name + ': ' + s.kind + ' ' + (r.detail || r.error));
@@ -1049,7 +1071,10 @@ function mergeDevices(list, from){
     if (ex) {
       if (key) ex.key = key;
       if (!ex.customName && n.name) ex.name = n.name;
-      if (mapping && Object.keys(mapping).length) ex.mapping = mapping;
+      if (mapping && Object.keys(mapping).length) {
+        for (var k in ex.mapping || {}) if (ex.mapping[k].local && !mapping[k]) mapping[k] = ex.mapping[k];
+        ex.mapping = mapping;
+      }
       ['category','productId','productName','model'].forEach(function(k){ if (n[k]) ex[k] = n[k]; });
       if (n.product_id) ex.productId = n.product_id;
       if (n.ip && /^\d+\.\d+\.\d+\.\d+$/.test(n.ip) && from !== 'cloud') ex.ip = n.ip;

@@ -170,8 +170,17 @@ public class TuyaCloud {
 
     public String token() { return token; }
 
-    /** Bieżący stan urządzenia: lista {code, value}. */
+    /**
+     * Bieżący stan urządzenia: lista {code, value} i numer punktu dp_id.
+     * Pełna lista zawiera też punkty spoza standardu Tuya (np. pomiary liczników KWS), których zwykły status nie podaje.
+     */
     public List<Object> status(String deviceId) throws TuyaException {
+        try {
+            List<Object> all = Json.arr(Json.obj(get("/v2.0/cloud/thing/" + deviceId + "/shadow/properties", null), "result"), "properties");
+            if (all != null && !all.isEmpty()) return all;
+        } catch (TuyaException e) {
+            if (e.getMessage() != null && (e.getMessage().contains("okres próbny") || e.getMessage().contains("Brak połączenia"))) throw e;
+        }
         return Json.arr(get("/v1.0/iot-03/devices/" + deviceId + "/status", null), "result");
     }
 
