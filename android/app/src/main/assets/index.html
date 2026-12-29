@@ -602,7 +602,7 @@ var KWS = {
 };
 function describeMeter(dev){
   var d = L(dev.id).dps, m = mapping(dev);
-  if (dev.category !== 'zndb' || (m['16'] || {}).code !== 'switch' || m['101']) return;
+  if (dev.category !== 'zndb' || (m['16'] || {}).code !== 'switch' || (m['101'] || {}).local) return;
   if (!['101','102','103','105','123'].every(function(k){ return typeof d[k] === 'number'; })) return;
   dev.mapping = Object.assign({}, m);
   for (var k in KWS) dev.mapping[k] = Object.assign({writable:false, local:true}, KWS[k]);
@@ -1106,7 +1106,7 @@ function mergeDevices(list, from){
       if (key) ex.key = key;
       if (!ex.customName && n.name) ex.name = n.name;
       if (mapping && Object.keys(mapping).length) {
-        for (var k in ex.mapping || {}) if (ex.mapping[k].local && !mapping[k]) mapping[k] = ex.mapping[k];
+        for (var k in ex.mapping || {}) if (ex.mapping[k].local) mapping[k] = ex.mapping[k];
         ex.mapping = mapping;
       }
       ['category','productId','productName','model'].forEach(function(k){ if (n[k]) ex[k] = n[k]; });

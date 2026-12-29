@@ -77,16 +77,21 @@ public final class EnergyMeter {
         return r;
     }
 
+    /** Nazwy punktów liczników KWS w chmurze, gdy projekt pokazuje wszystkie punkty („DP Instruction”). */
+    private static final Map<String, String> KWS = Map.of("voltage", "101", "current", "102", "power", "103", "energy", "105");
+
     /** Stan z chmury (lista code/value) → mapa numer DP → wartość, taka jak przy odczycie lokalnym. */
     public static Map<String, Object> fromCloud(Map<String, Object> dev, List<Object> status) {
         Map<String, Object> out = new LinkedHashMap<>();
         if (status == null) return out;
+        boolean kws = "zndb".equals(Json.str(dev, "category")) && "105".equals(dp(dev, "energy_forword_a"));
         for (Object o : status) {
             if (!(o instanceof Map)) continue;
             @SuppressWarnings("unchecked") Map<String, Object> m = (Map<String, Object>) o;
             String code = Json.str(m, "code");
             if (code == null) continue;
             String dp = m.get("dp_id") instanceof Number ? String.valueOf(Json.num(m, "dp_id", 0)) : dp(dev, code);
+            if (dp == null && kws) dp = KWS.get(code);
             out.put(dp == null ? code : dp, m.get("value"));
         }
         return out;

@@ -404,6 +404,10 @@ public class CoreTests {
         check(c.seenCodes.contains("power"), "nazwy punktów");
         try { c.valueAt("bfbrak", java.util.Set.of("energy"), noon, v -> true); check(false, "powinien być błąd"); }
         catch (TuyaException e) { check(e.getMessage().contains("Go to Authorize"), "podpowiedź: " + e.getMessage()); }
+        Map<String, Object> z = meter("voltage_a", "V", 1, "current_a", "A", 3, "power_a", "W", 1, "-", "", 0, "energy_forword_a", "kWh", 3);
+        z.put("category", "zndb");
+        r = EnergyMeter.read(z, EnergyMeter.fromCloud(z, List.of(Json.map("code", "power", "value", 246L), Json.map("code", "energy", "value", 1501852L))));
+        near(24.6, r.powerW, "KWS po nazwach"); near(1501.852, r.totalKwh, "KWS stan po nazwach");
         eq("tok-123", c.token(), "token do ponownego użycia");
     }
 
