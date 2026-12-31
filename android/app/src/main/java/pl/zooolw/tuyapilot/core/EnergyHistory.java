@@ -67,6 +67,25 @@ public final class EnergyHistory {
         // dzień pierwszego odczytu jest pełny tylko wtedy, gdy odczyt był tuż po północy
         if (all.firstKey() - start(first, zone) > 3600_000L) sub(t, "days").remove(first.toString());
         else sub(t, "est").remove(first.toString());
+        return take(h, t);
+    }
+
+    /** Łączy z historią tego samego licznika prowadzoną gdzie indziej (np. w telefonie). */
+    public static int merge(Map<String, Object> h, Map<String, Object> other, ZoneId zone) {
+        Map<String, Object> t = Json.parseObject(Json.write(other)); // kopia: niżej dopisujemy do niej odczyt
+        if (Json.obj(t, "days") == null) return 0;
+        sub(t, "days").entrySet().removeIf(e -> !e.getKey().matches("\\d{4}-\\d\\d-\\d\\d") || !(e.getValue() instanceof Number) || num(e.getValue()) < 0);
+        boolean mine = h.get("last") instanceof Number, theirs = t.get("last") instanceof Number;
+        long a = Json.num(h, "lastAt", 0), b = Json.num(t, "lastAt", 0);
+        // starsza historia dostaje najnowszy stan licznika, więc zużycie z przerwy między nimi nie przepada
+        if (mine && theirs && a > b) add(t, num(h.get("last")), a, zone);
+        else if (mine && theirs && b > a) add(h, num(t.get("last")), b, zone);
+        else if (!mine && theirs) { h.put("last", t.get("last")); h.put("lastAt", b); }
+        return take(h, t);
+    }
+
+    /** Przejmuje z „t” dni, których brakuje albo które są tam dokładniejsze. */
+    private static int take(Map<String, Object> h, Map<String, Object> t) {
         Map<String, Object> days = sub(h, "days");
         Map<String, Object> est = sub(h, "est");
         int n = 0;

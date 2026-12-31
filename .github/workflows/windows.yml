@@ -1,0 +1,75 @@
+name: Panel na komputer (Windows)
+
+on:
+  push:
+    branches: [main, claude/panel-pc]
+    paths:
+      - pc/**
+      - tests/**
+      - android/app/src/main/assets/index.html
+      - android/app/src/main/java/pl/zooolw/tuyapilot/core/**
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Złóż program
+        run: pc/build.sh 1.0.${{ github.run_number }}
+
+      # Program z własną, okrojoną Javą – użytkownik nie musi niczego instalować
+      - name: Paczka dla Windows
+        run: |
+          jpackage --type app-image --name "Tuya Pilot" --app-version 1.0.${{ github.run_number }} \
+            --input build/pc/jar --main-jar tuya-pilot.jar --icon pc/tuya-pilot.ico --dest build/pc/dist \
+            --add-modules java.base,java.desktop,jdk.httpserver,jdk.crypto.ec \
+            --jlink-options "--strip-debug --no-man-pages --no-header-files" --java-options -Xmx192m
+
+      - name: Test gotowego programu z udawanymi urządzeniami
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          pip install --quiet tinytuya cryptography
+          python tests/pc_panel.py "build/pc/dist/Tuya Pilot/Tuya Pilot.exe"
+
+      - name: Spakuj
+        shell: pwsh
+        run: Compress-Archive -Path "build/pc/dist/Tuya Pilot" -DestinationPath tuya-pilot-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuya-pilot-windows
+          path: tuya-pilot-windows.zip
+
+      # osobne wydanie; „latest” zostaje przy APK, bo na nim opiera się link do aplikacji na telefon
+      - name: Wystaw do pobrania (Releases)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete pc --yes --cleanup-tag || true
+          gh release create pc tuya-pilot-windows.zip \
+            --target "${{ github.sha }}" --latest=false \
+            --title "Tuya Pilot na komputer (wersja 1.0.${{ github.run_number }})" \
+            --notes "Rozpakuj i uruchom „Tuya Pilot.exe”. Opis: https://github.com/${{ github.repository }}#4-panel-na-komputerze"

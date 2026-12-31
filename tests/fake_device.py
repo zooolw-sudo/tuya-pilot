@@ -8,7 +8,7 @@ z tym urządzeniem w wersjach 3.1–3.5, to mówi tym samym językiem co tinytuy
 
 Użycie:
   fake_device.py --version 3.5 --port 16668 --key 0123456789abcdef --id bf1234567890abcdefgh
-                 [--device22] [--bcast-port 16667] [--bcast-host 127.0.0.1]
+                 [--host 127.0.0.2] [--state '{"1":true}'] [--device22] [--bcast-port 16667] [--bcast-host 127.0.0.1]
 """
 import argparse
 import hmac
@@ -33,6 +33,8 @@ ap.add_argument('--port', type=int, default=16668)
 ap.add_argument('--key', default='0123456789abcdef')
 ap.add_argument('--id', default='bf1234567890abcdefgh')
 ap.add_argument('--device22', action='store_true')
+ap.add_argument('--host', default='127.0.0.1')
+ap.add_argument('--state', help='punkty danych jako JSON zamiast domyślnych')
 ap.add_argument('--bcast-port', type=int, default=0)
 ap.add_argument('--bcast-host', default='127.0.0.1')
 args = ap.parse_args()
@@ -41,7 +43,7 @@ VER = args.version
 V = float(VER)
 REAL_KEY = args.key.encode()
 DEV_ID = args.id
-STATE = {'1': True, '9': 0, '18': 120, '19': 276, '20': 2315}
+STATE = json.loads(args.state) if args.state else {'1': True, '9': 0, '18': 120, '19': 276, '20': 2315}
 RET0 = struct.pack('>I', 0)
 
 
@@ -255,7 +257,7 @@ def main():
         threading.Thread(target=broadcaster, daemon=True).start()
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(('127.0.0.1', args.port))
+    srv.bind((args.host, args.port))
     srv.listen(4)
     print('READY', flush=True)
     while True:

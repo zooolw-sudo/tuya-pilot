@@ -4,6 +4,7 @@ Aplikacja na Androida do sterowania urządzeniami Tuya / Smart Life: gniazdami, 
 
 - **Aplikacja:** [pobierz tuya-pilot.apk](https://github.com/zooolw-sudo/tuya-pilot/releases/latest/download/tuya-pilot.apk) (buduje się sama po każdej zmianie w `main`, tak jak Wędzarnia i Pogoda Buk)
 - Android 8.0 lub nowszy
+- **Panel na komputer z Windows:** [pobierz tuya-pilot-windows.zip](https://github.com/zooolw-sudo/tuya-pilot/releases/download/pc/tuya-pilot-windows.zip), opis [niżej](#4-panel-na-komputerze)
 
 ## Co umie
 
@@ -63,6 +64,18 @@ Starlink w zwykłym planie nie daje publicznego adresu IPv4 (CGNAT), więc z zew
 
 Jeśli sieć, w której akurat jesteś (np. u kogoś w domu), ma tę samą pulę adresów co Twoja (też `192.168.1.x`), urządzenia mogą być nieosiągalne. Wtedy pomaga zmiana puli w domowym routerze na mniej typową, np. `192.168.77.x`, a potem ponowne wyszukiwanie urządzeń.
 
+## 4. Panel na komputerze
+
+Ten sam panel w przeglądarce na PC. Program działa w tle, łączy się z urządzeniami w sieci domowej i co 5 minut zapisuje stan licznika. Nie wymaga instalacji ani Javy.
+
+1. Rozpakuj `tuya-pilot-windows.zip` w stałe miejsce, np. do `Dokumenty`, i uruchom **Tuya Pilot.exe**. Program nie jest podpisany, więc Windows może ostrzec przed nieznanym wydawcą: **Więcej informacji → Uruchom mimo to**.
+2. Panel otworzy się w przeglądarce. Potem otworzysz go ikoną obok zegara albo pod adresem `http://127.0.0.1:47810`.
+3. Wczytaj urządzenia: **Pobierz z chmury Tuya** albo kopia z telefonu (w telefonie **Udostępnij kopię**, na komputerze **Wklej devices.json → Wybierz plik**). Kopia przenosi też historię zużycia i cenę kWh.
+4. Gdy zapora Windows zapyta o dostęp przy pierwszym wyszukiwaniu, zezwól dla **sieci prywatnych**. Bez tego program nie odbierze rozgłoszeń urządzeń.
+5. **Ustawienia → Uruchamiaj razem z Windows**, żeby zużycie zapisywało się bez przerw.
+
+Panel jest dostępny tylko z tego komputera. Klucze i historia leżą w `%LOCALAPPDATA%\TuyaPilot\dane.json`, niezaszyfrowane. Wyłączenie licznika energii wymaga dwóch kliknięć, a brama przytrzymania przycisku.
+
 ## Ograniczenia
 
 - Urządzenia **Zigbee** podłączone przez bramkę są widoczne na liście, ale ta wersja nimi nie steruje.
@@ -71,7 +84,7 @@ Jeśli sieć, w której akurat jesteś (np. u kogoś w domu), ma tę samą pulę
 
 ## Bezpieczeństwo
 
-Klucze lokalne są tylko w pamięci aplikacji w telefonie, nie w tym repozytorium. **Kopia** z ustawień zawiera klucze: nie udostępniaj jej publicznie. Klucz podpisu APK (`android/tuya-pilot.keystore`) jest w repozytorium, tak jak w innych projektach, żeby kolejne wersje instalowały się jako aktualizacja.
+Klucze lokalne są tylko w pamięci aplikacji w telefonie i programu na komputerze, nie w tym repozytorium. **Kopia** z ustawień zawiera klucze: nie udostępniaj jej publicznie. Klucz podpisu APK (`android/tuya-pilot.keystore`) jest w repozytorium, tak jak w innych projektach, żeby kolejne wersje instalowały się jako aktualizacja.
 
 ## Budowa
 
@@ -80,10 +93,15 @@ android/                     aplikacja (Java, bez dodatkowych bibliotek)
   app/src/main/assets/index.html          interfejs (WebView)
   app/src/main/java/.../MainActivity.java most między interfejsem a rdzeniem
   app/src/main/java/.../core/             rdzeń: protokół Tuya 3.1–3.5, wyszukiwanie UDP, chmura
+pc/                          program na komputer (Java, wspólny rdzeń i interfejs)
+  src/.../pc/                             lokalny serwer panelu, ikona obok zegara, autostart
+  web/                                    most dla strony i układ na szeroki ekran
+  build.sh                                składa tuya-pilot.jar
 tests/
   CoreTests.java     testy rdzenia
   fake_device.py     udawane urządzenie Tuya (ramki pakuje biblioteka tinytuya)
   vectors.py         wzorcowe pakiety z tinytuya do porównania bajt w bajt
+  pc_panel.py        test programu na komputer z udawanymi urządzeniami
   cloud_mock.py      udawane API chmury, sprawdza podpis tak jak tinytuya
   ui-mock.js         udawany most do podglądu interfejsu w przeglądarce
 ```
@@ -97,4 +115,5 @@ pip install tinytuya cryptography
 mkdir -p build/core
 javac -encoding UTF-8 -d build/core android/app/src/main/java/pl/zooolw/tuyapilot/core/*.java tests/CoreTests.java
 java -cp build/core CoreTests tests
+pc/build.sh && python3 tests/pc_panel.py java -jar build/pc/jar/tuya-pilot.jar
 ```

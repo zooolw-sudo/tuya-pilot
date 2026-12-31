@@ -43,6 +43,7 @@ public class CoreTests {
             run("odczyt licznika energii", CoreTests::meterReading);
             run("zużycie dziś i w miesiącu", CoreTests::energyLog);
             run("historia dni", CoreTests::energyHistory);
+            run("łączenie historii z telefonu", CoreTests::mergeHistory);
             run("stan licznika z chmury", CoreTests::cloudStatus);
             run("Klucz UDP", CoreTests::udpKey);
             run("Pakiety zgodne z tinytuya (3.1–3.5)", CoreTests::vectors);
@@ -112,6 +113,23 @@ public class CoreTests {
     }
 
     @SuppressWarnings("unchecked")
+    /** Historia z telefonu dołączona do komputera: pełne dni zostają, a zużycie między nimi nie ginie. */
+    static void mergeHistory() {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Warsaw");
+        long day = java.time.LocalDate.of(2026, 12, 30).atStartOfDay(z).toInstant().toEpochMilli(), h = 3600_000L;
+        Map<String, Object> phone = new java.util.LinkedHashMap<>(), pc = new java.util.LinkedHashMap<>();
+        for (int i = 0; i <= 30; i++) pl.zooolw.tuyapilot.core.EnergyHistory.add(phone, 100 + i, day + i * h, z); // do 31.12, 6:00
+        pl.zooolw.tuyapilot.core.EnergyHistory.add(pc, 134, day + 34 * h, z);
+        pl.zooolw.tuyapilot.core.EnergyHistory.add(pc, 135, day + 35 * h, z);
+        check(pl.zooolw.tuyapilot.core.EnergyHistory.merge(pc, phone, z) == 2, "dwa dni");
+        Map<String, Object> d = Json.obj(pc, "days");
+        check(Math.abs(((Number) d.get("2026-12-30")).doubleValue() - 24) < 0.01, "pełny dzień z telefonu: " + d);
+        check(Math.abs(((Number) d.get("2026-12-31")).doubleValue() - 11) < 0.01, "dziś od północy razem z przerwą: " + d);
+        check(((Number) pc.get("last")).doubleValue() == 135, "ostatni stan");
+        check(pl.zooolw.tuyapilot.core.EnergyHistory.merge(pc, phone, z) <= 1
+                && Math.abs(((Number) d.get("2026-12-30")).doubleValue() - 24) < 0.01, "ponowne wczytanie nic nie psuje");
+    }
+
     static void vectors() throws Exception {
         String out = runPython("vectors.py");
         List<Object> list = (List<Object>) Json.parse(out.trim());

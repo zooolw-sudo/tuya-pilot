@@ -471,6 +471,7 @@ details.off{display:block}
 'use strict';
 
 var NATIVE = window.Tuya || null;
+var PC = !!(NATIVE && NATIVE.pc);   // ten sam interfejs działa też w panelu na komputer (folder pc)
 function $(id){ return document.getElementById(id); }
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 
@@ -654,7 +655,7 @@ function garageOpen(dev){
 function payload(dev){
   return JSON.stringify({id:dev.id, ip:dev.ip || '', key:dev.key || '', version:dev.version && dev.version !== 'auto' ? dev.version : '3.3', device22:!!dev.device22, mapping:dev.mapping || {}});
 }
-var SHORT_ERR = {UNREACHABLE:'brak połączenia', TIMEOUT:'nie odpowiada', BAD_KEY:'zły klucz lokalny', KEY_OR_VERSION:'zły klucz lub wersja', BAD_VERSION:'inna wersja protokołu', NO_IP:'brak adresu IP', PROTOCOL:'błąd komunikacji', NO_APP:'podgląd w przeglądarce'};
+var SHORT_ERR = {UNREACHABLE:'brak połączenia', TIMEOUT:'nie odpowiada', BAD_KEY:'zły klucz lokalny', KEY_OR_VERSION:'zły klucz lub wersja', BAD_VERSION:'inna wersja protokołu', NO_IP:'brak adresu IP', PROTOCOL:'błąd komunikacji', NO_APP:'podgląd w przeglądarce', OFFLINE:'program wyłączony'};
 
 /* Liczniki KWS-302WF / 303WF: chmura opisuje tylko włącznik, a pomiary są w punktach 101–107.
    Opis dopisujemy po pierwszym odczycie, gdy zestaw punktów pasuje. */
@@ -814,7 +815,7 @@ function renderStats(){
     '<svg aria-hidden="true" width="38" height="38" viewBox="0 0 38 38" style="top:22px"><circle cx="19" cy="19" r="16" fill="none" stroke="var(--soft)" stroke-width="5"/><circle cx="19" cy="19" r="16" fill="none" stroke="var(--accent)" stroke-width="5" transform="rotate(-90 19 19)" stroke-dasharray="' + (sws.length ? on / sws.length * 100.53 : 0).toFixed(1) + ' 101"/></svg>', m ? '' : ' full');
   put('kpis', h);
   renderMix(list, m); renderGroups(list);
-  $('foot').innerHTML = '<b>TUYA PILOT • STEROWANIE LOKALNE</b><br>' + (m ? 'Źródło zużycia: ' + esc(m.name) + (L(m.id).at ? ' • odczyt ' + new Date(L(m.id).at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}) : '') + '<br>' : '') + 'Połączenie: ' + (net.vpn ? 'VPN' : (net.wifi ? 'Wi-Fi' : 'poza siecią'));
+  $('foot').innerHTML = '<b>TUYA PILOT • STEROWANIE LOKALNE</b><br>' + (m ? 'Źródło zużycia: ' + esc(m.name) + (L(m.id).at ? ' • odczyt ' + new Date(L(m.id).at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}) : '') + '<br>' : '') + 'Połączenie: ' + (net.vpn ? 'VPN' : (net.wifi ? net.label || 'Wi-Fi' : 'poza siecią'));
 }
 /* pobór mocy: urządzenia, które mierzą; kolor należy do urządzenia, nie do miejsca w tabeli */
 function renderMix(list, m){
@@ -1070,7 +1071,9 @@ $('sections').addEventListener('click', function(e){
     if (expanded[dev.id] && !s.at && !s.busy) refresh(dev);
   } else if (act === 'power' || act === 'bool') {
     e.stopPropagation();
-    var o = {}; o[dp] = !(s.dps[dp] === true); setDps(dev, o);
+    var o = {}; o[dp] = !(s.dps[dp] === true);
+    if (PC && !o[dp] && dev.category === 'zndb' && !cutSure(dev)) return;
+    setDps(dev, o);
   } else if (act === 'mode') {
     var ld = lightDps(dev), m = {}; m[ld.mode] = t.getAttribute('data-v');
     if (ld.on && s.dps[ld.on] !== true) m[ld.on] = true;
@@ -1082,6 +1085,14 @@ $('sections').addEventListener('click', function(e){
   else if (act === 'ts') { e.preventDefault(); openTailscale(); }
 });
 
+/* wyłącznik licznika odcina wszystko za nim, być może także ten komputer – jedno kliknięcie myszą to za mało */
+var cutAt = {};
+function cutSure(dev){
+  if (Date.now() - (cutAt[dev.id] || 0) < 5000) { cutAt[dev.id] = 0; return true; }
+  cutAt[dev.id] = Date.now();
+  toast('„' + dev.name + '” odetnie zasilanie wszystkiego za licznikiem. Kliknij jeszcze raz, żeby wyłączyć.', 5000);
+  return false;
+}
 function rangeOut(dev, t){
   var act = t.getAttribute('data-act'), v = +t.value, out = t.closest('.ctl').querySelector('[data-out]');
   if (!out) return;
@@ -1153,8 +1164,8 @@ function garageAction(dev, what){
 function renderNet(){
   var el = $('net'), t = $('netText');
   el.className = 'net ' + (net.vpn ? 'vpn' : (net.wifi ? 'home' : 'away'));
-  t.textContent = net.vpn ? 'VPN' : (net.wifi ? 'Wi-Fi' : 'poza siecią');
-  $('netDetail').textContent = 'Teraz: ' + (net.wifi ? 'Wi-Fi' : 'bez Wi-Fi') + (net.vpn ? ', VPN włączony' : ', VPN wyłączony') + (net.ip ? ' (adres telefonu ' + net.ip + ')' : '') + '.';
+  t.textContent = net.vpn ? 'VPN' : (net.wifi ? net.label || 'Wi-Fi' : 'poza siecią');
+  $('netDetail').textContent = 'Teraz: ' + (net.wifi ? net.label || 'Wi-Fi' : PC ? 'bez sieci' : 'bez Wi-Fi') + (net.vpn ? ', VPN włączony' : ', VPN wyłączony') + (net.ip ? ' (adres ' + (PC ? 'komputera ' : 'telefonu ') + net.ip + ')' : '') + '.';
   updateAway();
 }
 function updateAway(){
@@ -1351,7 +1362,7 @@ function renderUsage(){
   var full = d.have.filter(function(k){ return !d.rough[k] && k !== d.cur; }), avg = full.length ? full.reduce(function(a, k){ return a + d.v[k]; }, 0) / full.length : null;
   var prev = before.keys.slice(0, n), hasPrev = prev.some(function(k){ return k in before.v; });
   var pick = d.have.indexOf(usePick) >= 0 ? usePick : d.have[d.have.length - 1];
-  var W = Math.max(240, ($('sections').clientWidth || 358) - 28), T = 52, H = 170, X = 34, step = (W - X - 10) / (n - 1);
+  var W = Math.max(240, ($('usage').offsetWidth || $('sections').clientWidth || 358) - 28), T = 52, H = 170, X = 34, step = (W - X - 10) / (n - 1);
   var top = niceMax(Math.max(d.max, hasPrev ? Math.max.apply(null, prev.map(function(k){ return before.v[k] || 0; })) : 0));
   function px(i){ return X + i * step; } function py(v){ return T + H - v / top * H; }
   // przerwa w danych przerywa linię
@@ -1526,18 +1537,23 @@ $('edDel').onclick = function(){
 /* wklejenie */
 $('pasteGo').onclick = function(){
   var t = $('pasteText').value.trim();
-  var list;
-  try{ list = JSON.parse(t); }catch(e){ msg($('pasteMsg'), 'To nie jest poprawny JSON.', true); return; }
+  var list, full;
+  try{ list = full = JSON.parse(t); }catch(e){ msg($('pasteMsg'), 'To nie jest poprawny JSON.', true); return; }
   if (list && !Array.isArray(list) && Array.isArray(list.devices)) list = list.devices;
   if (!Array.isArray(list)) { msg($('pasteMsg'), 'Oczekiwano listy urządzeń.', true); return; }
   var res = mergeDevices(list, 'file');
   msg($('pasteMsg'), 'Dodano ' + res.added + ', zaktualizowano ' + res.updated + '.');
   $('pasteText').value = '';
+  if (full.widget && typeof full.widget.price === 'number' && !widgetCfg.price) { widgetCfg = {id:widgetCfg.id || full.widget.id || '', price:full.widget.price}; store.set('widget', widgetCfg); renderWidgetPanel(); }
+  if (NATIVE && NATIVE.importHistory && full.history && full.history.id && full.history.days) call('importHistory', JSON.stringify(full.history)).then(function(r){
+    if (r.ok) msg($('pasteMsg'), $('pasteMsg').textContent + ' Dni historii zużycia: ' + r.data + '.'); else msg($('pasteMsg'), r.error, true);
+  });
 };
 
 /* kopia, diagnostyka */
 $('backupBtn').onclick = function(){
-  var t = JSON.stringify(devices, null, 1);
+  // historia i cena jadą razem z listą, żeby panel na komputerze nie zaczynał od zera
+  var t = JSON.stringify({devices:devices, history:histRaw(), widget:widgetCfg}, null, 1);
   if (NATIVE && NATIVE.share) NATIVE.share(t); else { try{ navigator.clipboard.writeText(t); toast('Skopiowano'); }catch(e){} }
 };
 $('diagBtn').onclick = function(){
@@ -1556,7 +1572,7 @@ $('wipeBtn').onclick = function(){
 
 /* ---------- komunikaty ---------- */
 var toastT = null;
-function toast(t){ var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(function(){ el.hidden = true; }, 2600); }
+function toast(t, ms){ var el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(function(){ el.hidden = true; }, ms || 2600); }
 
 /* ---------- cykl życia ---------- */
 var timer = null, paused = false;

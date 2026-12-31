@@ -152,7 +152,7 @@ public class TuyaCloud {
         String m = msg == null ? "" : msg;
         String lower = m.toLowerCase(Locale.ROOT);
         if (code == 1004 || lower.contains("sign invalid")) {
-            return "Chmura odrzuciła podpis: sprawdź Access ID i Access Secret oraz czy telefon ma prawidłową godzinę.";
+            return "Chmura odrzuciła podpis: sprawdź Access ID i Access Secret oraz czy telefon lub komputer ma prawidłową godzinę.";
         }
         if (code == 1106 || lower.contains("permission deny")) {
             return "Brak uprawnień: wybierz właściwe centrum danych (dla Polski zwykle Central Europe) i sprawdź, czy konto Smart Life jest połączone z projektem.";

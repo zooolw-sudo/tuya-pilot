@@ -29,19 +29,12 @@ import android.webkit.WebViewClient;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import pl.zooolw.tuyapilot.core.DeviceOps;
 import pl.zooolw.tuyapilot.core.Json;
-import pl.zooolw.tuyapilot.core.TuyaCloud;
-import pl.zooolw.tuyapilot.core.TuyaDevice;
-import pl.zooolw.tuyapilot.core.TuyaDiscovery;
-import pl.zooolw.tuyapilot.core.TuyaException;
 
 /**
  * Ekran aplikacji: interfejs z assets/index.html w WebView. Strona woła most „Tuya”,
@@ -53,8 +46,6 @@ public class MainActivity extends Activity {
     private WebView web;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService pool = Executors.newFixedThreadPool(4);
-    /** Jedno połączenie naraz na urządzenie – Tuya źle znosi równoległe. */
-    private static final Map<String, Object> deviceLocks = new ConcurrentHashMap<>();
     private SharedPreferences prefs;
 
     @Override
@@ -277,24 +268,20 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void status(final String reqId, final String devJson) {
-            onDevice(reqId, devJson, (dev, d) -> {
-                Map<String, Object> out = new LinkedHashMap<>();
-                Map<String, Object> dps = d.status();
-                out.put("dps", dps);
-                feedWidget(dev, dps);
-                out.put("device22", d.isDevice22());
-                return out;
+            run(reqId, () -> {
+                Map<String, Object> dev = Json.parseObject(devJson);
+                Map<String, Object> r = DeviceOps.status(dev);
+                // odczyt z otwartej aplikacji trafia też do widgetu
+                if (Json.bool(r, "ok", false) && MeterReader.of(MainActivity.this).feed(dev, Json.obj(Json.obj(r, "data"), "dps"))) {
+                    MeterWidget.renderAll(MainActivity.this, false);
+                }
+                return r;
             });
         }
 
         @JavascriptInterface
         public void set(final String reqId, final String devJson, final String dpsJson) {
-            onDevice(reqId, devJson, (dev, d) -> {
-                Map<String, Object> out = new LinkedHashMap<>();
-                out.put("dps", d.set(Json.parseObject(dpsJson)));
-                out.put("device22", d.isDevice22());
-                return out;
-            });
+            run(reqId, () -> DeviceOps.set(Json.parseObject(devJson), Json.parseObject(dpsJson)));
         }
 
         /** Prosi system o dodanie widgetu licznika do ekranu głównego. */
@@ -312,55 +299,33 @@ public class MainActivity extends Activity {
         /** Odczyt licznika tą samą drogą, której używa widget. */
         @JavascriptInterface
         public void meterRead(final String reqId) {
-            pool.execute(() -> {
-                Map<String, Object> s = MeterReader.refresh(MainActivity.this);
+            run(reqId, () -> {
+                Map<String, Object> r = DeviceOps.meterRead(MeterReader.of(MainActivity.this));
                 MeterWidget.renderAll(MainActivity.this, false);
-                String err = Json.str(s, "error");
-                reply(reqId, err == null ? Json.map("ok", true, "data", s) : Json.map("ok", false, "kind", "METER", "error", err));
+                return r;
             });
         }
 
         /** Zapisane zużycie licznika dzień po dniu. */
         @JavascriptInterface
         public String meterHistory() {
-            Map<String, Object> dev = MeterReader.device(MainActivity.this);
-            return dev == null ? null : Json.write(MeterReader.history(MainActivity.this, dev));
+            Map<String, Object> h = MeterReader.of(MainActivity.this).history();
+            return h == null ? null : Json.write(h);
         }
 
         @JavascriptInterface
         public void meterBackfill(final String reqId) {
-            pool.execute(() -> {
-                try {
-                    reply(reqId, Json.map("ok", true, "data", MeterReader.backfill(MainActivity.this)));
-                } catch (TuyaException e) {
-                    reply(reqId, error(e));
-                } catch (Exception e) {
-                    reply(reqId, Json.map("ok", false, "kind", "CLOUD", "error", "Błąd: " + e));
-                }
-            });
+            run(reqId, () -> DeviceOps.meterBackfill(MeterReader.of(MainActivity.this)));
         }
 
         @JavascriptInterface
         public void detect(final String reqId, final String devJson) {
-            pool.execute(() -> {
-                Map<String, Object> dev = Json.parseObject(devJson);
-                String id = Json.str(dev, "id");
-                synchronized (lockFor(id)) {
-                    try {
-                        Object[] r = TuyaDevice.detect(id, Json.str(dev, "ip"), TuyaDevice.PORT, Json.str(dev, "key"), knownDps(dev));
-                        reply(reqId, Json.map("ok", true, "data", Json.map("version", r[0], "dps", r[1], "device22", r[2])));
-                    } catch (TuyaException e) {
-                        reply(reqId, error(e));
-                    } catch (Exception e) {
-                        reply(reqId, Json.map("ok", false, "kind", "PROTOCOL", "error", String.valueOf(e.getMessage())));
-                    }
-                }
-            });
+            run(reqId, () -> DeviceOps.detect(Json.parseObject(devJson)));
         }
 
         @JavascriptInterface
         public void scan(final String reqId, final int millis) {
-            pool.execute(() -> {
+            run(reqId, () -> {
                 WifiManager.MulticastLock lock = null;
                 try {
                     WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -372,15 +337,7 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
                 try {
                     Map<String, Object> net = networkInfo();
-                    String ip = Json.str(net, "ip");
-                    String bc = Json.str(net, "broadcast");
-                    Map<String, TuyaDiscovery.Found> found = new TuyaDiscovery()
-                            .scan(Math.max(2000, Math.min(millis, 20000)), ip, bc, null);
-                    List<Object> list = new ArrayList<>();
-                    for (TuyaDiscovery.Found f : found.values()) list.add(f.toMap());
-                    reply(reqId, Json.map("ok", true, "data", list));
-                } catch (Exception e) {
-                    reply(reqId, Json.map("ok", false, "kind", "PROTOCOL", "error", String.valueOf(e.getMessage())));
+                    return DeviceOps.scan(millis, Json.str(net, "ip"), Json.str(net, "broadcast"));
                 } finally {
                     try { if (lock != null && lock.isHeld()) lock.release(); } catch (Exception ignored) { }
                 }
@@ -389,92 +346,24 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void cloudImport(final String reqId, final String region, final String accessId, final String secret) {
-            pool.execute(() -> {
-                try {
-                    List<Map<String, Object>> devs = new TuyaCloud(region, accessId, secret).importAll();
-                    reply(reqId, Json.map("ok", true, "data", devs));
-                } catch (TuyaException e) {
-                    reply(reqId, error(e));
-                } catch (IllegalArgumentException e) {
-                    reply(reqId, Json.map("ok", false, "kind", "CLOUD", "error", e.getMessage()));
-                } catch (Exception e) {
-                    reply(reqId, Json.map("ok", false, "kind", "CLOUD", "error", "Błąd: " + e));
-                }
-            });
+            run(reqId, () -> DeviceOps.cloudImport(region, accessId, secret));
         }
     }
 
     // ---------- operacje w tle ----------
 
-    private interface DeviceOp {
-        Map<String, Object> run(Map<String, Object> dev, TuyaDevice d) throws TuyaException;
-    }
+    private interface Op { Map<String, Object> run(); }
 
-    private void onDevice(final String reqId, final String devJson, final DeviceOp op) {
+    private void run(final String reqId, final Op op) {
         pool.execute(() -> {
-            Map<String, Object> dev;
+            Map<String, Object> r;
             try {
-                dev = Json.parseObject(devJson);
+                r = op.run();
             } catch (Exception e) {
-                reply(reqId, Json.map("ok", false, "kind", "PROTOCOL", "error", "złe dane urządzenia"));
-                return;
+                r = DeviceOps.fail("PROTOCOL", "Błąd: " + e);
             }
-            String id = Json.str(dev, "id");
-            synchronized (lockFor(id)) {
-                TuyaDevice d = null;
-                try {
-                    String ip = Json.str(dev, "ip");
-                    if (ip == null || ip.isEmpty()) {
-                        reply(reqId, Json.map("ok", false, "kind", "NO_IP",
-                                "error", "Brak adresu IP. Połącz się z domowym Wi-Fi i użyj „Szukaj w sieci”, albo wpisz adres ręcznie."));
-                        return;
-                    }
-                    d = new TuyaDevice(id, ip, TuyaDevice.PORT, Json.str(dev, "key"), Json.str(dev, "version", "3.3"))
-                            .setDevice22(Json.bool(dev, "device22", false))
-                            .setKnownDps(knownDps(dev));
-                    reply(reqId, Json.map("ok", true, "data", op.run(dev, d)));
-                } catch (TuyaException e) {
-                    reply(reqId, error(e));
-                } catch (IllegalArgumentException e) {
-                    reply(reqId, Json.map("ok", false, "kind", "BAD_KEY", "error", e.getMessage()));
-                } catch (Exception e) {
-                    reply(reqId, Json.map("ok", false, "kind", "PROTOCOL", "error", "Błąd: " + e));
-                } finally {
-                    if (d != null) d.close();
-                }
-            }
+            reply(reqId, r);
         });
-    }
-
-    /** Odczyt z otwartej aplikacji trafia też do widgetu. */
-    private void feedWidget(Map<String, Object> dev, Map<String, Object> dps) {
-        try {
-            Map<String, Object> meter = MeterReader.device(this);
-            if (meter == null || !Json.str(meter, "id", "").equals(Json.str(dev, "id"))) return;
-            MeterReader.accept(this, meter, dps, "lokalnie");
-            MeterWidget.renderAll(this, false);
-        } catch (Exception ignored) { }
-    }
-
-    static Object lockFor(String id) {
-        Object l = deviceLocks.get(id);
-        if (l == null) {
-            Object n = new Object();
-            l = deviceLocks.putIfAbsent(id, n);
-            if (l == null) l = n;
-        }
-        return l;
-    }
-
-    static List<String> knownDps(Map<String, Object> dev) {
-        Map<String, Object> m = Json.obj(dev, "mapping");
-        List<String> out = new ArrayList<>();
-        if (m != null) for (String k : m.keySet()) if (k.matches("\\d+")) out.add(k);
-        return out;
-    }
-
-    private static Map<String, Object> error(TuyaException e) {
-        return Json.map("ok", false, "kind", e.kind.name(), "error", e.userMessage(), "detail", String.valueOf(e.getMessage()));
     }
 
     private void reply(final String reqId, final Map<String, Object> result) {

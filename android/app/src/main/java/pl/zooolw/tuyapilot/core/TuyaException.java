@@ -36,7 +36,7 @@ public class TuyaException extends Exception {
     public String userMessage() {
         switch (kind) {
             case UNREACHABLE:
-                return "Brak połączenia z urządzeniem. Sprawdź, czy jest włączone i czy telefon jest w sieci domowej albo ma włączony Tailscale.";
+                return "Brak połączenia z urządzeniem. Sprawdź, czy jest włączone i czy telefon lub komputer jest w sieci domowej albo ma włączony Tailscale.";
             case TIMEOUT:
                 return "Urządzenie nie odpowiedziało na czas.";
             case BAD_KEY:
