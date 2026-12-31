@@ -2,13 +2,14 @@ name: Panel na komputer (Windows)
 
 on:
   push:
-    branches: [main, claude/panel-pc]
+    branches: [main]
     paths:
       - pc/**
       - tests/**
       - android/app/src/main/assets/index.html
       - android/app/src/main/java/pl/zooolw/tuyapilot/core/**
       - .github/workflows/windows.yml
+  workflow_dispatch:
 
 permissions:
   contents: write
