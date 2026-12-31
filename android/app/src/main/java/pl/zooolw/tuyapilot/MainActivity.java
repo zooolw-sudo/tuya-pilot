@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void startWeb() {
         web = new WebView(this);
-        web.setBackgroundColor(isDarkTheme() ? 0xFF0C2230 : 0xFFF3F8F8);
+        web.setBackgroundColor(isDarkTheme() ? 0xFF090D16 : 0xFFEEF1F7);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -544,8 +544,8 @@ public class MainActivity extends Activity {
 
     @SuppressWarnings("deprecation")
     private void applyBars(boolean dark) {
-        int bg = dark ? 0xFF0C2230 : 0xFFF3F8F8;
-        getWindow().setStatusBarColor(dark ? 0xFF0F2A3D : 0xFFBFE0EC); // niebo nad domem
+        int bg = dark ? 0xFF090D16 : 0xFFEEF1F7;
+        getWindow().setStatusBarColor(dark ? 0xFF121828 : 0xFFFFFFFF); // nagłówek strony
         getWindow().setNavigationBarColor(bg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             android.view.WindowInsetsController c = getWindow().getInsetsController();
