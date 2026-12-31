@@ -61,7 +61,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("tuya", MODE_PRIVATE);
-        try { applyBars(isNightMode()); } catch (Throwable ignored) { }
+        try { applyBars(isDarkTheme()); } catch (Throwable ignored) { }
 
         // poprzednie uruchomienie zakończyło się awarią – pokaż jej opis zamiast znowu się zamykać
         java.io.File crash = new java.io.File(getFilesDir(), App.CRASH_FILE);
@@ -90,7 +90,7 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void startWeb() {
         web = new WebView(this);
-        web.setBackgroundColor(isNightMode() ? 0xFF0D121B : 0xFFE9EDF2);
+        web.setBackgroundColor(isDarkTheme() ? 0xFF090D16 : 0xFFEEF1F7);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -532,10 +532,20 @@ public class MainActivity extends Activity {
         return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
+    /** Motyw wybrany w aplikacji, żeby przy starcie nie błysnęło innym kolorem niż strona. */
+    private boolean isDarkTheme() {
+        String theme = "dark";
+        try {
+            Map<String, Object> s = Json.parseObject(prefs.getString("k_settings", "{}"));
+            if (Json.num(s, "look", 0) == 2) theme = Json.str(s, "theme", "auto");
+        } catch (Exception ignored) { }
+        return theme.equals("dark") || (!theme.equals("light") && isNightMode());
+    }
+
     @SuppressWarnings("deprecation")
     private void applyBars(boolean dark) {
-        int bg = dark ? 0xFF0D121B : 0xFFE9EDF2;
-        getWindow().setStatusBarColor(bg);
+        int bg = dark ? 0xFF090D16 : 0xFFEEF1F7;
+        getWindow().setStatusBarColor(dark ? 0xFF121828 : 0xFFFFFFFF); // nagłówek strony
         getWindow().setNavigationBarColor(bg);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             android.view.WindowInsetsController c = getWindow().getInsetsController();
