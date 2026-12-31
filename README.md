@@ -15,7 +15,8 @@ Aplikacja na Androida do sterowania urządzeniami Tuya / Smart Life: gniazdami, 
 - **Wszystkie punkty danych (DP)** każdego urządzenia, z opisami z chmury, także te bez osobnego ekranu (np. zachowanie po zaniku prądu).
 - Protokół lokalny Tuya w wersjach **3.1, 3.3, 3.4 i 3.5**, z automatycznym rozpoznawaniem wersji.
 - Wyszukiwanie urządzeń w sieci (adres IP i wersja).
-- Jasny i ciemny motyw, jak w Radio RMF.
+- **Ekran główny „Dom po zmroku”:** rysunek domu, na którym świecą się włączone lampy, okrągłe przyciski z ikonami i wykres zużycia (14 dni lub 12 miesięcy). Ikonę i miejsce na rysunku aplikacja dobiera z nazwy, a zmienisz je w ustawieniach urządzenia.
+- Motyw ciemny (zmierzch), jasny (dzień) albo automatyczny.
 
 Smart Life dalej działa normalnie obok tej aplikacji.
 

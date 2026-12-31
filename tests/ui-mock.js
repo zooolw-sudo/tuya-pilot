@@ -31,6 +31,7 @@
     '16': {code:'switch', type:'Boolean', values:{}, writable:true},
     '44': {code:'online_state', type:'Enum', values:{}, writable:false}
   };
+  var SW = {'1': {code:'switch_1', type:'Boolean', values:{}, writable:true}};
   var devs = [
     {id:'bfgarage0000000001', name:'Brama garażowa', key:'0123456789abcdef', ip:'192.168.1.41', version:'3.3', category:'ckmkzq', mapping:GARAGE, kind:'auto', garageMode:'two'},
     {id:'bflamp00000000001', name:'Lampa salon', key:'0123456789abcdef', ip:'192.168.1.42', version:'3.5', category:'dj', mapping:V2, kind:'auto'},
@@ -40,6 +41,10 @@
     {id:'bfstrip0000000001', name:'Listwa biurko', key:'0123456789abcdef', ip:'192.168.1.46', version:'3.4', category:'pc', mapping:STRIP, kind:'auto'},
     {id:'bfplug00000000003', name:'Gniazdo wędzarnia', key:'0123456789abcdef', ip:'192.168.1.47', version:'3.3', category:'cz', mapping:PLUG, kind:'auto'},
     {id:'bfmeter0000000001', name:'Licznik PC', key:'0123456789abcdef', ip:'192.168.1.48', version:'3.5', category:'zndb', mapping:METER, kind:'auto'},
+    {id:'bfsw0000000000002', name:'Lampa podjazd', key:'0123456789abcdef', ip:'192.168.1.51', version:'3.4', category:'tdq', mapping:SW, kind:'auto'},
+    {id:'bfsw0000000000003', name:'Oświetlenie garaż', key:'0123456789abcdef', ip:'192.168.1.52', version:'3.4', category:'tdq', mapping:SW, kind:'auto'},
+    {id:'bfsw0000000000004', name:'Flaga', key:'0123456789abcdef', ip:'192.168.1.53', version:'3.4', category:'tdq', mapping:SW, kind:'auto'},
+    {id:'bfsw0000000000005', name:'Las', key:'0123456789abcdef', ip:'192.168.1.54', version:'3.4', category:'tdq', mapping:SW, kind:'auto'},
     {id:'bfirr000000000001', name:'Nawodnienie ogród', key:'0123456789abcdef', ip:'', version:'auto', category:'tdq', mapping:{}, kind:'auto', online:false},
     {id:'bfbat000000000001', name:'Akumulator 20 V', key:'0123456789abcdef', ip:'', version:'auto', category:'dcb', mapping:{}, kind:'auto', online:true},
     {id:'bfsw0000000000001', name:'Światło garaż', key:'0123456789abcdef', ip:'', version:'auto', category:'tdq', mapping:{}, kind:'auto', online:true}
@@ -51,11 +56,14 @@
     bfplug00000000001: {'1':true, '9':0, '17':12345, '18':2450, '19':5320, '20':2318, '38':'last'},
     bfplug00000000002: {'1':false, '9':0, '17':230, '18':0, '19':0, '20':2321, '38':'power_off'},
     bfstrip0000000001: {'1':true, '2':false, '3':true, '7':true},
+    bfsw0000000000002: {'1':false}, bfsw0000000000003: {'1':false}, bfsw0000000000004: {'1':true}, bfsw0000000000005: {'1':true},
     bfmeter0000000001: {'16':true, '101':2435, '102':522, '103':246, '104':59999, '105':1501852, '106':19, '107':49, '108':-20, '109':85, '110':260, '115':50, '116':'2', '123':1501852}
   };
   var hash = location.hash || '';
   if (hash.indexOf('empty') < 0) mem['k_devices'] = JSON.stringify(devs);
-  mem['k_settings'] = JSON.stringify({theme: hash.indexOf('dark') >= 0 ? 'dark' : 'light', autoRefresh:false});
+  mem['k_settings'] = JSON.stringify({theme: hash.indexOf('dark') >= 0 ? 'dark' : 'light', autoRefresh:false, look:2});
+  if (hash.indexOf('price') >= 0) mem['k_widget'] = JSON.stringify({id:'', price:1.1});
+  if (hash.indexOf('fresh') >= 0) delete mem['k_settings'];
   var away = hash.indexOf('away') >= 0;
   function reply(id, r, ms){ setTimeout(function(){ window.__tuya(id, r); }, ms || 120); }
   window.__calls = [];
