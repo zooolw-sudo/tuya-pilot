@@ -16,7 +16,7 @@ Aplikacja na Androida do sterowania urządzeniami Tuya / Smart Life: gniazdami, 
 - **Wszystkie punkty danych (DP)** każdego urządzenia, z opisami z chmury, także te bez osobnego ekranu (np. zachowanie po zaniku prądu).
 - Protokół lokalny Tuya w wersjach **3.1, 3.3, 3.4 i 3.5**, z automatycznym rozpoznawaniem wersji.
 - Wyszukiwanie urządzeń w sieci (adres IP i wersja).
-- **Ekran główny w stylu konsoli:** podsumowanie (moc, dziś, miesiąc, włączone), kafelki z ikonami i przełącznikami, wykres zużycia (14 dni lub 12 miesięcy), pobór mocy według urządzeń i dziennik dni. Ikonę aplikacja dobiera z nazwy, a zmienisz ją w ustawieniach urządzenia.
+- **Ekran główny w stylu konsoli:** podsumowanie (moc, dziś, miesiąc, włączone), kafelki z ikonami i przełącznikami, wykres zużycia (7, 14, 30 dni lub rok, przesuwany palcem do początku zapisów), pobór mocy według urządzeń i dziennik dni. Ikonę aplikacja dobiera z nazwy, a zmienisz ją w ustawieniach urządzenia.
 - Motyw ciemny, jasny albo automatyczny.
 
 Smart Life dalej działa normalnie obok tej aplikacji.

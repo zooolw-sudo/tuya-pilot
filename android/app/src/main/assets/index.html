@@ -146,8 +146,13 @@ button:focus,summary:focus,input[type=range]:focus{outline:none}
 .grp .sb{display:flex;gap:2px;height:14px} .grp .sb i{display:block} .grp em{font-style:normal;color:var(--t-pink);white-space:nowrap}
 .act{min-height:44px;border:1px solid var(--act-line);background:var(--act);color:var(--act-ink);border-radius:2px;font-weight:700;font-size:13px;padding:0 14px;cursor:pointer}
 .box-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.trend{position:relative} .trend svg{display:block;width:100%;overflow:visible} .trend text{font:12px var(--f-body);fill:var(--dim)} .trend .tip{font-weight:700;font-size:13px;fill:var(--ink)}
-.hits{position:absolute;top:0;bottom:0;display:flex} .hits button{flex:1;min-width:0;border:0;background:none;padding:0;cursor:pointer}
+.trend{position:relative} .trend svg{display:block} .trend text{font:12px var(--f-body);fill:var(--dim)} .trend .now{fill:var(--ink);font-weight:700} .trend .tip{font-weight:700;font-size:13px;fill:var(--ink)}
+.pan{position:absolute;top:0;right:0;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.pan::-webkit-scrollbar{display:none}
+@media (hover:hover) and (pointer:fine){.pan{scrollbar-width:thin;scrollbar-color:var(--slate) transparent}.pan::-webkit-scrollbar{display:block;height:8px}.pan::-webkit-scrollbar-thumb{background:var(--slate);border-radius:4px}}
+.pan-in{position:relative} .snap{position:absolute;top:0;width:1px;height:1px;scroll-snap-align:start;pointer-events:none}
+.ranges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} .ranges .chip{padding:0 4px}
+.hits{position:absolute;top:0;bottom:0;right:0;display:flex;overflow:hidden} .hits button{flex:none;border:0;background:none;padding:0;cursor:pointer}
 
 /* kafelek urządzenia */
 .card{overflow:hidden;transition:border-color .2s}
@@ -1350,45 +1355,74 @@ function histData(mode, n){
   var have = keys.filter(function(k){ return k in v; });
   return {keys:keys, v:v, rough:rough, have:have, cur:keys[n - 1], sum:have.reduce(function(a, k){ return a + v[k]; }, 0), max:Math.max.apply(null, have.map(function(k){ return v[k]; }).concat([0]))};
 }
-/* zużycie na ekranie głównym: 14 dni albo 12 miesięcy */
-var useMode = 'day', usePick = null;
+/* zużycie na ekranie głównym: wykres przesuwa się palcem aż do pierwszego zapisanego dnia */
+var RANGES = {d7:['7 dni','day',7,'Poprzednie 7 dni'], d14:['14 dni','day',14,'Poprzednie 14 dni'], d30:['30 dni','day',30,'Poprzednie 30 dni'], y1:['Rok','month',12,'Rok wcześniej']};
+var useRange = 'd14', usePick = null, useBack = 0, usePaint = null;   // useBack: o ile dni lub miesięcy wykres jest cofnięty
 function niceMax(x){ if (!(x > 0)) return 1; var p = Math.pow(10, Math.floor(Math.log10(x))), m = x / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
 function renderUsage(){
   var m = meterDev();
   if (!m) { put('usage', ''); put('log', ''); return; }
-  var day = useMode === 'day', n = day ? 14 : 12, d = histData(useMode, n), before = histData(useMode, n * 2), unit = day ? 'Ostatnie 14 dni' : 'Ostatnie 12 miesięcy';
-  var h = '<h2>ZUŻYCIE ENERGII</h2><p class="lead">' + esc(m.name) + ' w kWh, ' + unit.toLowerCase() + '</p><div class="chips"><button class="chip' + (day ? ' sel' : '') + '" data-use="day" aria-pressed="' + day + '">14 dni</button><button class="chip' + (day ? '' : ' sel') + '" data-use="month" aria-pressed="' + !day + '">Miesiące</button></div>';
-  if (!d.have.length) { put('usage', h + '<p class="fine">Nie ma jeszcze zapisanych danych. Pojawią się po pierwszych odczytach licznika.</p>'); put('log', ''); return; }
-  var full = d.have.filter(function(k){ return !d.rough[k] && k !== d.cur; }), avg = full.length ? full.reduce(function(a, k){ return a + d.v[k]; }, 0) / full.length : null;
-  var prev = before.keys.slice(0, n), hasPrev = prev.some(function(k){ return k in before.v; });
-  var pick = d.have.indexOf(usePick) >= 0 ? usePick : d.have[d.have.length - 1];
-  var W = Math.max(240, ($('usage').offsetWidth || $('sections').clientWidth || 358) - 28), T = 52, H = 170, X = 34, step = (W - X - 10) / (n - 1);
-  var top = niceMax(Math.max(d.max, hasPrev ? Math.max.apply(null, prev.map(function(k){ return before.v[k] || 0; })) : 0));
-  function px(i){ return X + i * step; } function py(v){ return T + H - v / top * H; }
-  // przerwa w danych przerywa linię
-  function runs(keys, v){ var out = [], run = null; keys.forEach(function(k, i){ if (k in v) { if (!run) out.push(run = []); run.push([px(i).toFixed(1), py(v[k]).toFixed(1)]); } else run = null; }); return out; }
-  var g = '';
-  [0, .25, .5, .75, 1].forEach(function(q){ var y = py(top * q); g += '<line x1="' + X + '" x2="' + (W - 10) + '" y1="' + y + '" y2="' + y + '" stroke="var(--grid)"/><text x="' + (X - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + num(top * q, 2) + '</text>'; });
-  if (hasPrev) runs(prev, before.v).forEach(function(q){ g += '<polyline fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="3 3" points="' + q.join(' ') + '"/>'; });
-  runs(d.keys, d.v).forEach(function(q){
+  var R = RANGES[useRange], day = R[1] === 'day', n = R[2], today = new Date(), first = Object.keys(histRaw().days || {}).sort()[0], N = n;
+  if (first) {
+    var f = first.split('-').map(Number);
+    N = Math.max(n, day ? Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(f[0], f[1] - 1, f[2])) / 864e5) + 1 : (today.getFullYear() - f[0]) * 12 + today.getMonth() + 1 - (f[1] - 1));
+  }
+  var d = histData(R[1], N), h = '<h2>ZUŻYCIE ENERGII</h2><p class="lead">' + esc(m.name) + ' w kWh<span id="useSpan"></span></p><div class="ranges">' + Object.keys(RANGES).map(function(k){ return '<button class="chip' + (k === useRange ? ' sel' : '') + '" data-use="' + k + '" aria-pressed="' + (k === useRange) + '">' + RANGES[k][0] + '</button>'; }).join('') + '</div>';
+  if (!d.have.length) { usePaint = null; put('usage', h + '<p class="fine">Nie ma jeszcze zapisanych danych. Pojawią się po pierwszych odczytach licznika.</p>'); put('log', ''); return; }
+  var W = Math.max(240, ($('usage').offsetWidth || $('sections').clientWidth || 358) - 28), T = 52, H = 170, L0 = 26, PAD = 12, VW = W - L0, step = (VW - 2 * PAD) / (n - 1), CW = 2 * PAD + (N - 1) * step, HH = T + H + 24, top = niceMax(d.max);
+  function px(i){ return PAD + i * step; } function py(v){ return T + H - v / top * H; }
+  // przerwa w danych przerywa linię; shift przesuwa serię o cały zakres (porównanie z poprzednim okresem)
+  function runs(shift){ var out = [], run = null; d.keys.forEach(function(k, i){ if (k in d.v && i + shift < N) { if (!run) out.push(run = []); run.push([px(i + shift).toFixed(1), py(d.v[k]).toFixed(1)]); } else run = null; }); return out; }
+  var grid = '', g = '', r = n > 14 ? 2.5 : 4;
+  [0, .25, .5, .75, 1].forEach(function(q){ var y = py(top * q); grid += '<line x1="' + (L0 + PAD) + '" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="var(--grid)"/><text x="' + L0 + '" y="' + (y + 4) + '" text-anchor="end">' + num(top * q, 2) + '</text>'; });
+  grid += '<line id="useAvg" x1="' + (L0 + PAD) + '" x2="' + W + '" stroke="var(--sub)" stroke-width="2" stroke-dasharray="5 4"/>';
+  runs(n).forEach(function(q){ g += '<polyline fill="none" stroke="var(--dim)" stroke-width="1.5" stroke-dasharray="3 3" points="' + q.join(' ') + '"/>'; });
+  runs(0).forEach(function(q){
     if (q.length > 1) g += '<path fill="url(#gUse)" d="M' + q[0][0] + ' ' + (T + H) + 'L' + q.map(function(p){ return p.join(' '); }).join('L') + 'L' + q[q.length - 1][0] + ' ' + (T + H) + 'Z"/>';
-    g += '<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + q.join(' ') + '"/>' + q.map(function(p){ return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="4" fill="var(--accent)"/>'; }).join('');
+    g += '<polyline fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linejoin="round" points="' + q.join(' ') + '"/>' + q.map(function(p){ return '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + r + '" fill="var(--accent)"/>'; }).join('');
   });
-  if (avg != null) g += '<line x1="' + X + '" x2="' + (W - 10) + '" y1="' + py(avg) + '" y2="' + py(avg) + '" stroke="var(--sub)" stroke-width="2" stroke-dasharray="5 4"/>';
-  d.keys.forEach(function(k, i){ g += '<text x="' + px(i) + '" y="' + (T + H + 18) + '" text-anchor="middle"' + (k === pick ? ' style="fill:var(--ink);font-weight:700"' : '') + '>' + (day ? +k.slice(8) : MONTHS[k.slice(5) - 1]) + '</text>'; });
-  var i = d.keys.indexOf(pick), x = px(i), y = py(d.v[pick]), bw = 124, bx = Math.max(0, Math.min(W - bw, x - bw / 2)), over = d.keys.filter(function(k, n){ return k in d.v && px(n) > bx - 6 && px(n) < bx + bw + 6; }).map(function(k){ return py(d.v[k]); });
-  var by = Math.max(0, Math.min.apply(null, over) - 52);
-  var diff = avg && pick !== d.cur && !d.rough[pick] ? Math.round((d.v[pick] / avg - 1) * 100) : null;
-  g += '<line x1="' + x + '" x2="' + x + '" y1="' + (by + 40) + '" y2="' + y + '" stroke="var(--accent)" opacity=".5"/><circle cx="' + x + '" cy="' + y + '" r="6" fill="var(--deep)" stroke="var(--accent)" stroke-width="3"/><rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="40" rx="2" fill="var(--deep)" stroke="var(--accent)" stroke-width="1.5"/>' +
-    '<text class="tip" x="' + (bx + bw / 2) + '" y="' + (by + 17) + '" text-anchor="middle">' + (d.rough[pick] ? '≈ ' : '') + kwh2(d.v[pick]) + ' kWh</text><text x="' + (bx + bw / 2) + '" y="' + (by + 32) + '" text-anchor="middle" style="fill:var(--' + (diff > 0 ? 'hot' : 'good') + ')">' +
-    histLabel(pick) + (diff != null ? ', ' + (diff > 0 ? '+' : '') + diff + '% śr.' : pick === d.cur ? ', do teraz' : '') + '</text>';
-  h += '<div class="key"><span><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--accent)" stroke-width="2.5"/><circle cx="10" cy="5" r="4" fill="var(--accent)"/></svg>Zużycie</span>' + (avg != null ? '<span><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--sub)" stroke-width="2.5" stroke-dasharray="5 3"/></svg>Średnia ' + num(avg, 1) + '</span>' : '') + (hasPrev ? '<span><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--dim)" stroke-width="2" stroke-dasharray="3 3"/></svg>' + (day ? 'Poprzednie 14 dni' : 'Rok wcześniej') + '</span>' : '') + '</div>' +
-    '<div class="trend"><svg aria-hidden="true" height="' + (T + H + 24) + '" viewBox="0 0 ' + W + ' ' + (T + H + 24) + '"><defs><linearGradient id="gUse" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.4"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:.04"/></linearGradient></defs>' + g + '</svg>' +
-    '<div class="hits" style="left:' + (X - step / 2) + 'px;width:' + n * step + 'px">' + d.keys.map(function(k){ return '<button data-k="' + k + '" aria-pressed="' + (k === pick) + '" aria-label="' + histLabel(k) + (k in d.v ? ': ' + num(d.v[k], 2) + ' kWh"' : ': brak danych" disabled') + '></button>'; }).join('') + '</div></div>' +
-    '<div class="box-foot"><span class="fine">Razem: ' + num(d.sum, d.sum < 10 ? 2 : 1) + ' kWh' + (widgetCfg.price ? ', ' + money(d.sum) : '') + '</span><button class="act" data-use="all">Cała historia</button></div>';
+  d.keys.forEach(function(k, i){ if (n <= 14 || (N - 1 - i) % 5 === 0) g += '<text x="' + px(i) + '" y="' + (T + H + 18) + '" text-anchor="middle" data-x="' + k + '">' + (!day ? MONTHS[k.slice(5) - 1] : n > 14 ? +k.slice(8) + '.' + k.slice(5, 7) : +k.slice(8)) + '</text>'; });
+  h += '<div class="key"><span><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--accent)" stroke-width="2.5"/><circle cx="10" cy="5" r="4" fill="var(--accent)"/></svg>Zużycie</span><span id="useAvgKey"><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--sub)" stroke-width="2.5" stroke-dasharray="5 3"/></svg><span id="useAvgText"></span></span>' + (N > n ? '<span id="usePrevKey"><svg aria-hidden="true" width="20" height="10"><path d="M0 5h20" stroke="var(--dim)" stroke-width="2" stroke-dasharray="3 3"/></svg>' + R[3] + '</span>' : '') + '</div>' +
+    '<div class="trend" style="height:' + (HH + 8) + 'px"><svg aria-hidden="true" width="' + W + '" height="' + HH + '"><defs><linearGradient id="gUse" gradientUnits="userSpaceOnUse" x1="0" y1="' + T + '" x2="0" y2="' + (T + H) + '"><stop offset="0" style="stop-color:var(--accent);stop-opacity:.45"/><stop offset="1" style="stop-color:var(--accent);stop-opacity:.04"/></linearGradient></defs>' + grid + '</svg>' +
+    '<div class="pan" id="usePan" tabindex="0" role="group" aria-label="Wykres zużycia, przesuń, żeby zobaczyć wcześniejsze" style="left:' + L0 + 'px"><div class="pan-in" style="width:' + CW.toFixed(2) + 'px;height:' + HH + 'px"><svg aria-hidden="true" width="' + CW.toFixed(2) + '" height="' + HH + '">' + g + '<g id="useTip"></g></svg>' +
+    d.keys.slice(0, N - n + 1).map(function(k, i){ return '<i class="snap" style="left:' + (i * step).toFixed(2) + 'px"></i>'; }).join('') +
+    '<div class="hits" style="left:' + (PAD - step / 2) + 'px">' + d.keys.map(function(k){ return '<button style="width:' + step + 'px" data-k="' + k + '" aria-label="' + histLabel(k) + (k in d.v ? ': ' + num(d.v[k], 2) + ' kWh"' : ': brak danych" disabled') + '></button>'; }).join('') + '</div></div></div></div>' +
+    (N > n ? '<div class="box-foot" style="flex-wrap:nowrap"><span class="fine">Przesuń wykres w bok, aż do ' + histLabel(d.keys[0]) + '.</span><button class="act" data-use="now" id="useNow">Do dziś</button></div>' : '') +
+    '<div class="box-foot"><span class="fine" id="useSum"></span><button class="act" data-use="all">Cała historia</button></div>';
   put('usage', h);
+  // to, co zależy od widocznego okresu: daty, suma, średnia i dymek; bez przebudowy, żeby nie przerwać przesuwania
+  usePaint = function(){
+    var a = N - n - useBack, keys = d.keys.slice(a, a + n), have = keys.filter(function(k){ return k in d.v; }), full = have.filter(function(k){ return !d.rough[k] && k !== d.cur; });
+    var sum = have.reduce(function(x, k){ return x + d.v[k]; }, 0), avg = full.length ? full.reduce(function(x, k){ return x + d.v[k]; }, 0) / full.length : null;
+    $('useSpan').textContent = ', ' + histLabel(keys[0]) + ' – ' + histLabel(keys[n - 1]);
+    $('useSum').textContent = 'Razem: ' + num(sum, sum < 10 ? 2 : 1) + ' kWh' + (widgetCfg.price ? ', ' + money(sum) : '');
+    if ($('useNow')) $('useNow').style.visibility = useBack ? '' : 'hidden';
+    $('useAvg').style.display = $('useAvgKey').style.display = avg == null ? 'none' : '';
+    if (avg != null) { $('useAvg').setAttribute('y1', py(avg)); $('useAvg').setAttribute('y2', py(avg)); $('useAvgText').textContent = 'Średnia ' + num(avg, 1); }
+    if ($('usePrevKey')) $('usePrevKey').style.visibility = d.keys.slice(Math.max(0, a - n), a).some(function(k){ return k in d.v; }) ? '' : 'hidden';
+    var pick = have.indexOf(usePick) >= 0 ? usePick : have[have.length - 1], t = '';
+    if (pick) {
+      var i = d.keys.indexOf(pick), x = px(i), y = py(d.v[pick]), bw = 132, left = a * step, bx = Math.max(left + 1, Math.min(left + VW - bw - 1, x - bw / 2));
+      var over = have.filter(function(k){ var q = px(d.keys.indexOf(k)); return q > bx - 6 && q < bx + bw + 6; }).map(function(k){ return py(d.v[k]); }), by = Math.max(1, Math.min.apply(null, over) - 52);
+      var diff = avg && pick !== d.cur && !d.rough[pick] ? Math.round((d.v[pick] / avg - 1) * 100) : null;
+      t = '<line x1="' + x + '" x2="' + x + '" y1="' + (by + 40) + '" y2="' + y + '" stroke="var(--accent)" opacity=".5"/><circle cx="' + x + '" cy="' + y + '" r="6" fill="var(--deep)" stroke="var(--accent)" stroke-width="3"/><rect x="' + bx + '" y="' + by + '" width="' + bw + '" height="40" rx="2" fill="var(--deep)" stroke="var(--accent)" stroke-width="1.5"/>' +
+        '<text class="tip" x="' + (bx + bw / 2) + '" y="' + (by + 17) + '" text-anchor="middle">' + (d.rough[pick] ? '≈ ' : '') + kwh2(d.v[pick]) + ' kWh</text><text x="' + (bx + bw / 2) + '" y="' + (by + 32) + '" text-anchor="middle" style="fill:var(--' + (diff > 0 ? 'hot' : 'good') + ')">' +
+        histLabel(pick) + (diff != null ? ', ' + (diff > 0 ? '+' : '') + diff + '% śr.' : pick === d.cur ? ', do teraz' : '') + '</text>';
+    }
+    $('useTip').innerHTML = t;
+    Array.prototype.forEach.call($('usePan').querySelectorAll('[data-x]'), function(el){ el.setAttribute('class', el.getAttribute('data-x') === pick ? 'now' : ''); });
+    Array.prototype.forEach.call($('usePan').querySelectorAll('[data-k]'), function(el){ el.setAttribute('aria-pressed', el.getAttribute('data-k') === pick); });
+  };
+  useBack = Math.min(useBack, N - n);
+  var pan = $('usePan');
+  if (!pan.onscroll) {
+    // wykres narysowany od nowa: wróć w to samo miejsce
+    pan.scrollLeft = (N - n - useBack) * step;
+    pan.onscroll = function(){ var b = Math.max(0, Math.min(N - n, N - n - Math.round(pan.scrollLeft / step))); if (b !== useBack) { useBack = b; usePaint(); } };
+  }
+  usePaint();
   // dziennik: ostatnie dni na tle średniej z 14 dni
-  var q = day ? d : histData('day', 14), ok = q.have.filter(function(k){ return !q.rough[k] && k !== q.cur; }), mean = ok.length ? ok.reduce(function(a, k){ return a + q.v[k]; }, 0) / ok.length : null;
+  var q = histData('day', 14), ok = q.have.filter(function(k){ return !q.rough[k] && k !== q.cur; }), mean = ok.length ? ok.reduce(function(a, k){ return a + q.v[k]; }, 0) / ok.length : null;
   put('log', q.have.length ? '<h2>DZIENNIK ZUŻYCIA</h2><p class="lead">Ostatnie dni na tle średniej z 14 dni</p><table class="t log"><tr><th>DZIEŃ</th><th>kWh</th>' + (widgetCfg.price ? '<th>KOSZT</th>' : '') + '<th>DO ŚREDNIEJ</th></tr>' + q.have.slice(-5).reverse().map(function(k){
     var c = mean && !q.rough[k] && k !== q.cur ? Math.round((q.v[k] / mean - 1) * 100) : null;
     return '<tr><td>' + histLabel(k) + '</td><td>' + (q.rough[k] ? '≈ ' : '') + kwh2(q.v[k]) + '</td>' + (widgetCfg.price ? '<td>' + money(q.v[k]) + '</td>' : '') + '<td><span class="tag' + (c == null ? ' none' : c > 0 ? ' hot' : '') + '">' + (c == null ? (k === q.cur ? 'W toku' : 'Niepełny') : (c > 0 ? '+' : '') + c + '%') + '</span></td></tr>'; }).join('') + '</table>' : '');
@@ -1396,8 +1430,8 @@ function renderUsage(){
 window.addEventListener('resize', function(){ renderUsage(); });
 $('usage').addEventListener('click', function(e){
   var c = e.target.closest('[data-use]'), b = e.target.closest('[data-k]');
-  if (c) { var u = c.getAttribute('data-use'); if (u === 'all') { openHistory(); return; } useMode = u; usePick = null; renderUsage(); }
-  else if (b && !b.disabled) { usePick = b.getAttribute('data-k'); renderUsage(); }
+  if (c) { var u = c.getAttribute('data-use'); if (u === 'all') { openHistory(); return; } if (u === 'now') { usePick = null; $('usePan').scrollTo({left:1e6, behavior:'smooth'}); return; } useRange = u; usePick = null; useBack = 0; renderUsage(); }
+  else if (b && !b.disabled) { usePick = b.getAttribute('data-k'); if (usePaint) usePaint(); }
 });
 function renderHistory(){
   var data = histData(histMode, histMode === 'day' ? 30 : 12), keys = data.keys, v = data.v, rough = data.rough, have = data.have;
