@@ -11,11 +11,33 @@ import java.util.TreeMap;
 
 /**
  * Zużycie dzień po dniu: {days: {data → kWh}, est: {data → true}, last, lastAt}.
+ * „calc” oznacza urządzenie bez stanu kWh: zużycie jest liczone z mocy, a „last” to suma tych obliczeń.
  * „est” oznacza dzień niepełny albo przybliżony (przy przerwie w odczytach zużycie jest dzielone proporcjonalnie do czasu).
  */
 public final class EnergyHistory {
 
     private EnergyHistory() { }
+
+    /** Najdłuższa przerwa między odczytami mocy, za którą liczymy zużycie; o dłuższej nic nie wiadomo. */
+    static final long HOLD = 6 * 3600_000L;
+
+    /** Odczyt urządzenia, które podaje tylko moc (zwykłe gniazdo z pomiarem): energia to średnia moc razy czas. */
+    public static void addPower(Map<String, Object> h, double watts, long now, ZoneId zone) {
+        double w = Math.max(0, watts), sum = 0;
+        if (Json.bool(h, "calc", false) && h.get("last") instanceof Number) {
+            long dt = now - Json.num(h, "lastAt", now);
+            if (dt <= 0) return;
+            sum = num(h.get("last"));
+            if (dt <= HOLD) sum += (num(h.get("w")) + w) / 2 * dt / 3.6e9;
+            else sub(h, "est").put(day(now, zone).toString(), true);
+        } else {
+            h.remove("last");
+            h.remove("lastAt");
+        }
+        h.put("calc", true);
+        h.put("w", w);
+        add(h, sum, now, zone);
+    }
 
     public static void add(Map<String, Object> h, double kwh, long now, ZoneId zone) {
         Map<String, Object> days = sub(h, "days");
@@ -75,6 +97,8 @@ public final class EnergyHistory {
         Map<String, Object> t = Json.parseObject(Json.write(other)); // kopia: niżej dopisujemy do niej odczyt
         if (Json.obj(t, "days") == null) return 0;
         sub(t, "days").entrySet().removeIf(e -> !e.getKey().matches("\\d{4}-\\d\\d-\\d\\d") || !(e.getValue() instanceof Number) || num(e.getValue()) < 0);
+        // suma policzona z mocy nie jest stanem licznika, więc nie da się jej porównać z drugim programem
+        if (Json.bool(h, "calc", false) || Json.bool(t, "calc", false)) return take(h, t);
         boolean mine = h.get("last") instanceof Number, theirs = t.get("last") instanceof Number;
         long a = Json.num(h, "lastAt", 0), b = Json.num(t, "lastAt", 0);
         // starsza historia dostaje najnowszy stan licznika, więc zużycie z przerwy między nimi nie przepada

@@ -66,6 +66,7 @@ public class MainActivity extends Activity {
             showError("Aplikacja zamknęła się z błędem", text, crash);
             return;
         }
+        MeterJob.schedule(this); // zużycie zapisuje się w tle także bez widgetu
         try {
             startWeb();
         } catch (Throwable e) {
@@ -306,12 +307,9 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** Zapisane zużycie licznika dzień po dniu. */
+        /** Zapisane zużycie urządzeń z pomiarem dzień po dniu, wybrany licznik na początku. */
         @JavascriptInterface
-        public String meterHistory() {
-            Map<String, Object> h = MeterReader.of(MainActivity.this).history();
-            return h == null ? null : Json.write(h);
-        }
+        public String meterHistories() { return Json.write(MeterReader.of(MainActivity.this).histories()); }
 
         @JavascriptInterface
         public void meterBackfill(final String reqId) {

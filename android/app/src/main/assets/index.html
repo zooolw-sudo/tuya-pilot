@@ -152,6 +152,11 @@ button:focus,summary:focus,input[type=range]:focus{outline:none}
 @media (hover:hover) and (pointer:fine){.pan{scrollbar-width:thin;scrollbar-color:var(--slate) transparent}.pan::-webkit-scrollbar{display:block;height:8px}.pan::-webkit-scrollbar-thumb{background:var(--slate);border-radius:4px}}
 .pan-in{position:relative} .snap{position:absolute;top:0;width:1px;height:1px;scroll-snap-align:start;pointer-events:none}
 .ranges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px} .ranges .chip{padding:0 4px}
+.srcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:6px}
+.src{display:grid;grid-template-columns:10px minmax(0,1fr) 30px;gap:2px 8px;align-items:center;min-height:56px;padding:8px 10px;border:1px solid var(--line);border-radius:3px;background:var(--soft);color:var(--ink);text-align:left;font-size:13px;font-weight:700;line-height:1.2;cursor:pointer}
+.src i{width:10px;height:10px;border-radius:1px;background:var(--c)} .src em{grid-column:2/-1;font-style:normal;font-weight:400;font-size:12px;color:var(--muted)}
+.src u{width:30px;height:18px;border-radius:9px;background:var(--good);position:relative;transition:background .15s} .src u::after{content:"";position:absolute;top:2px;left:14px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}
+.src[aria-pressed=false]{background:none;color:var(--muted)} .src[aria-pressed=false] i{background:none;box-shadow:inset 0 0 0 1.5px var(--c)} .src[aria-pressed=false] u{background:var(--slate)} .src[aria-pressed=false] u::after{left:2px}
 .hits{position:absolute;top:0;bottom:0;right:0;display:flex;overflow:hidden} .hits button{flex:none;border:0;background:none;padding:0;cursor:pointer}
 
 /* kafelek urządzenia */
@@ -411,7 +416,7 @@ details.off{display:block}
     <div class="chips" id="hMode"><button class="chip sel" data-m="day">Dni</button><button class="chip" data-m="month">Miesiące</button></div>
     <section class="panel" id="hChart"></section>
     <section class="panel">
-      <p>Aplikacja zapisuje zużycie przy każdym odczycie. Chmura Tuya pamięta tylko ostatnie 7 dni i stąd można uzupełnić braki.</p>
+      <p>Aplikacja zapisuje zużycie przy każdym odczycie. Chmura Tuya pamięta tylko ostatnie 7 dni i stąd można uzupełnić braki głównego licznika.</p>
       <div class="actions"><button class="btn small" id="hFill">Uzupełnij z chmury</button></div>
       <p id="hMsg" style="white-space:pre-line" hidden></p>
     </section>
@@ -787,9 +792,12 @@ var htmlOf = {};
 function put(id, h){ if (htmlOf[id] !== h) { htmlOf[id] = h; $(id).innerHTML = h; } $(id).hidden = !h; }
 function isOn(dev){ var s = L(dev.id), sw = mainSwitch(dev, kindOf(dev)); return !s.err && sw != null && s.dps[sw] === true; }
 function meterDev(){
-  var h = histRaw();
-  return findDev(h.id) || findDev(widgetCfg.id) || visibleDevices().filter(function(d){ return meterDps(d).energy; })[0] || null;
+  return findDev((hists()[0] || {}).id) || findDev(widgetCfg.id) || visibleDevices().filter(function(d){ return meterDps(d).energy; })[0] || null;
 }
+/* kolor należy do urządzenia, nie do miejsca w tabeli; taki sam w poborze mocy i w zużyciu */
+var COL = ['accent','violet','blue','amber','slate'];
+function powerDevs(){ return visibleDevices().filter(function(d){ return meterDps(d).power; }); }
+function colorOf(id){ var i = powerDevs().map(function(d){ return d.id; }).indexOf(id); return COL[i < 0 || i > 4 ? 4 : i]; }
 function powerOf(d){ var p = meterDps(d).power; return p && !L(d.id).err ? scaled(d, p, 1) : null; }
 var watts = [], wattsAt = 0, wattsId = '';   // moc z kolejnych odczytów, odkąd aplikacja jest otwarta
 function kpi(title, value, unit, pill, more, art, cls){
@@ -799,15 +807,17 @@ function renderStats(){
   var now = new Date(), list = visibleDevices(), m = meterDev(), h = '';
   $('today').textContent = now.getDate() + ' ' + MONTHS[now.getMonth()] + ' ' + now.getFullYear();
   if (m) {
-    var s = L(m.id), w = powerOf(m), dps = meterDps(m), v = dps.voltage && !s.err ? scaled(m, dps.voltage, 1) : null;
-    if (wattsId !== m.id) { watts = []; wattsId = m.id; }
-    if (w != null && s.at !== wattsAt) { wattsAt = s.at; watts.push(w); if (watts.length > 20) watts.shift(); }
+    var src = hists().length ? usedHists().map(function(x){ return findDev(x.id); }).filter(Boolean) : [m], one = src.length === 1 ? src[0] : null;
+    var ps = src.map(powerOf).filter(function(x){ return x != null; }), w = ps.length ? ps.reduce(function(a, x){ return a + x; }, 0) : null, dps = one && meterDps(one), v = one && dps.voltage && !L(one.id).err ? scaled(one, dps.voltage, 1) : null;
+    var ids = src.map(function(d){ return d.id; }).join(), at = src.reduce(function(a, d){ return a + (L(d.id).at || 0); }, 0), wait = src.some(function(d){ return list.indexOf(d) >= 0 && !L(d.id).at && !L(d.id).err; });
+    if (wattsId !== ids) { watts = []; wattsId = ids; }
+    if (w != null && !wait && at !== wattsAt) { wattsAt = at; watts.push(w); if (watts.length > 20) watts.shift(); }
     var art = '';
     if (watts.length > 1) {
       var lo = Math.min.apply(null, watts), hi = Math.max.apply(null, watts), span = hi - lo || 1;
       art = '<svg aria-hidden="true" width="40" height="24"><polyline fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" points="' + watts.map(function(x, i){ return (i / (watts.length - 1) * 38 + 1).toFixed(1) + ',' + (hi === lo ? 12 : 22 - (x - lo) / span * 20).toFixed(1); }).join(' ') + '"/></svg>';
     }
-    h += kpi('MOC TERAZ', w == null ? '–' : num(w, w < 100 ? 1 : 0), 'W', v != null ? num(v, 1) + ' V' : '', esc(m.name), art);
+    h += kpi('MOC TERAZ', w == null ? '–' : num(w, w < 100 ? 1 : 0), 'W', v != null ? num(v, 1) + ' V' : '', one ? esc(one.name) : sourceName(), art);
     var d = histData('day', 31), t = d.cur, y = d.keys[29], last = d.keys.slice(-5), top = Math.max.apply(null, last.map(function(k){ return d.v[k] || 0; })) || 1;
     var bars = '<svg aria-hidden="true" width="34" height="26">' + last.map(function(k, i){ var b = Math.max(1, (d.v[k] || 0) / top * 26); return k in d.v ? '<rect x="' + i * 7 + '" y="' + (26 - b).toFixed(1) + '" width="5" height="' + b.toFixed(1) + '" fill="var(--violet)"/>' : ''; }).join('') + '</svg>';
     h += kpi('ZUŻYCIE DZIŚ', t in d.v ? (d.rough[t] ? '≈ ' : '') + kwh2(d.v[t]) : '–', 'kWh', t in d.v && widgetCfg.price ? money(d.v[t]) : '', y in d.v ? 'Wczoraj: ' + num(d.v[y], 2) : '', bars);
@@ -820,13 +830,13 @@ function renderStats(){
     '<svg aria-hidden="true" width="38" height="38" viewBox="0 0 38 38" style="top:22px"><circle cx="19" cy="19" r="16" fill="none" stroke="var(--soft)" stroke-width="5"/><circle cx="19" cy="19" r="16" fill="none" stroke="var(--accent)" stroke-width="5" transform="rotate(-90 19 19)" stroke-dasharray="' + (sws.length ? on / sws.length * 100.53 : 0).toFixed(1) + ' 101"/></svg>', m ? '' : ' full');
   put('kpis', h);
   renderMix(list, m); renderGroups(list);
-  $('foot').innerHTML = '<b>TUYA PILOT • STEROWANIE LOKALNE</b><br>' + (m ? 'Źródło zużycia: ' + esc(m.name) + (L(m.id).at ? ' • odczyt ' + new Date(L(m.id).at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}) : '') + '<br>' : '') + 'Połączenie: ' + (net.vpn ? 'VPN' : (net.wifi ? net.label || 'Wi-Fi' : 'poza siecią'));
+  $('foot').innerHTML = '<b>TUYA PILOT • STEROWANIE LOKALNE</b><br>' + (m ? 'Źródło zużycia: ' + sourceName() + (L(m.id).at ? ' • odczyt ' + new Date(L(m.id).at).toLocaleTimeString('pl-PL', {hour:'2-digit', minute:'2-digit'}) : '') + '<br>' : '') + 'Połączenie: ' + (net.vpn ? 'VPN' : (net.wifi ? net.label || 'Wi-Fi' : 'poza siecią'));
 }
-/* pobór mocy: urządzenia, które mierzą; kolor należy do urządzenia, nie do miejsca w tabeli */
+/* pobór mocy: urządzenia, które mierzą */
 function renderMix(list, m){
-  var rows = list.filter(function(d){ return meterDps(d).power; }).map(function(d, i){ return {n:d.name, w:powerOf(d), c:i}; }).filter(function(x){ return x.w != null; });
+  var rows = powerDevs().map(function(d, i){ return {n:d.name, w:powerOf(d), c:i}; }).filter(function(x){ return x.w != null; });
   if (!rows.length) { put('mix', ''); return; }
-  var COL = ['accent','violet','blue','amber','slate'], other = rows.filter(function(x){ return x.c > 3; });
+  var other = rows.filter(function(x){ return x.c > 3; });
   rows = rows.filter(function(x){ return x.c < 4; }).sort(function(a, b){ return b.w - a.w; });
   if (other.length) rows.push({n:'Inne', w:other.reduce(function(a, x){ return a + x.w; }, 0), c:4});
   var sum = rows.reduce(function(a, x){ return a + x.w; }, 0), C = 2 * Math.PI * 38, at = 0, arcs = '';
@@ -1339,7 +1349,20 @@ function iso(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice
 function histLabel(k){ var p = k.split('-'); return p.length === 3 ? (+p[2]) + ' ' + MONTHS[p[1] - 1] : MONTHS[p[1] - 1] + ' ' + p[0]; }
 function kwh2(x){ return x.toLocaleString('pl-PL', {minimumFractionDigits:2, maximumFractionDigits:2}); }
 function money(kwh){ return (kwh * widgetCfg.price).toLocaleString('pl-PL', {minimumFractionDigits:2, maximumFractionDigits:2}) + ' zł'; }
-function histRaw(){ try{ return JSON.parse((NATIVE && NATIVE.meterHistory && NATIVE.meterHistory()) || '{}') || {}; }catch(e){ return {}; } }
+/* historie wszystkich urządzeń z pomiarem, główny licznik na początku; wyłączone na wykresie nie wchodzą do sumy */
+var usageCfg = Object.assign({off:[]}, store.get('usage', {}));
+function hists(){ try{ return JSON.parse((NATIVE && NATIVE.meterHistories && NATIVE.meterHistories()) || '[]') || []; }catch(e){ return []; } }
+function usedHists(){ return hists().filter(function(h){ return usageCfg.off.indexOf(h.id) < 0; }); }
+function sourceName(){ var u = usedHists(); return u.length === 1 ? esc((findDev(u[0].id) || u[0]).name) : u.length ? 'Suma ' + u.length + ' urządzeń' : 'Nie wybrano urządzeń'; }
+function histRaw(){
+  var r = {days:{}, est:{}, starts:[]};
+  usedHists().forEach(function(h){
+    var ks = Object.keys(h.days || {}).sort();
+    ks.forEach(function(k){ r.days[k] = (r.days[k] || 0) + h.days[k]; if ((h.est || {})[k]) r.est[k] = true; });
+    if (ks.length) r.starts.push(ks[0]);
+  });
+  return r;
+}
 function histData(mode, n){
   var h = histRaw(), days = h.days || {}, est = h.est || {}, keys = [], v = {}, rough = {}, now = new Date(), i;
   if (mode === 'day') {
@@ -1348,9 +1371,8 @@ function histData(mode, n){
   } else {
     for (i = n - 1; i >= 0; i--) keys.push(iso(new Date(now.getFullYear(), now.getMonth() - i, 1)).slice(0, 7));
     Object.keys(days).forEach(function(d){ var k = d.slice(0, 7); if (keys.indexOf(k) >= 0) v[k] = (v[k] || 0) + days[d]; });
-    // miesiąc, w którym zaczęły się zapisy, jest niepełny
-    var first = Object.keys(days).sort()[0];
-    if (first && first.slice(8) !== '01') rough[first.slice(0, 7)] = true;
+    // miesiąc, w którym zaczęły się zapisy któregoś urządzenia, jest niepełny
+    h.starts.forEach(function(first){ if (first.slice(8) !== '01') rough[first.slice(0, 7)] = true; });
   }
   var have = keys.filter(function(k){ return k in v; });
   return {keys:keys, v:v, rough:rough, have:have, cur:keys[n - 1], sum:have.reduce(function(a, k){ return a + v[k]; }, 0), max:Math.max.apply(null, have.map(function(k){ return v[k]; }).concat([0]))};
@@ -1362,13 +1384,15 @@ function niceMax(x){ if (!(x > 0)) return 1; var p = Math.pow(10, Math.floor(Mat
 function renderUsage(){
   var m = meterDev();
   if (!m) { put('usage', ''); put('log', ''); return; }
+  var all = hists(), used = usedHists().map(function(x){ return x.id; });
   var R = RANGES[useRange], day = R[1] === 'day', n = R[2], today = new Date(), first = Object.keys(histRaw().days || {}).sort()[0], N = n;
   if (first) {
     var f = first.split('-').map(Number);
     N = Math.max(n, day ? Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(f[0], f[1] - 1, f[2])) / 864e5) + 1 : (today.getFullYear() - f[0]) * 12 + today.getMonth() + 1 - (f[1] - 1));
   }
-  var d = histData(R[1], N), h = '<h2>ZUŻYCIE ENERGII</h2><p class="lead">' + esc(m.name) + ' w kWh<span id="useSpan"></span></p><div class="ranges">' + Object.keys(RANGES).map(function(k){ return '<button class="chip' + (k === useRange ? ' sel' : '') + '" data-use="' + k + '" aria-pressed="' + (k === useRange) + '">' + RANGES[k][0] + '</button>'; }).join('') + '</div>';
-  if (!d.have.length) { usePaint = null; put('usage', h + '<p class="fine">Nie ma jeszcze zapisanych danych. Pojawią się po pierwszych odczytach licznika.</p>'); put('log', ''); return; }
+  var d = histData(R[1], N), h = '<h2>ZUŻYCIE ENERGII</h2><p class="lead">' + sourceName() + (used.length ? ' w kWh' : '') + '<span id="useSpan"></span></p>' + (all.length > 1 ? '<div class="srcs" role="group" aria-label="Urządzenia na wykresie">' + all.map(function(x, i){
+    return '<button class="src" data-src="' + esc(x.id) + '" aria-pressed="' + (used.indexOf(x.id) >= 0) + '" style="--c:var(--' + colorOf(x.id) + ')"><i></i><span>' + esc((findDev(x.id) || x).name) + '</span><u></u><em id="useSrc' + i + '"></em></button>'; }).join('') + '</div>' : '') + '<div class="ranges">' + Object.keys(RANGES).map(function(k){ return '<button class="chip' + (k === useRange ? ' sel' : '') + '" data-use="' + k + '" aria-pressed="' + (k === useRange) + '">' + RANGES[k][0] + '</button>'; }).join('') + '</div>';
+  if (!d.have.length) { usePaint = null; put('usage', h + '<p class="fine">' + (all.length && !used.length ? 'Włącz co najmniej jedno urządzenie, żeby zobaczyć wykres.' : 'Nie ma jeszcze zapisanych danych. Pojawią się po pierwszych odczytach.') + '</p>'); put('log', ''); return; }
   var W = Math.max(240, ($('usage').offsetWidth || $('sections').clientWidth || 358) - 28), T = 52, H = 170, L0 = 26, PAD = 12, VW = W - L0, step = (VW - 2 * PAD) / (n - 1), CW = 2 * PAD + (N - 1) * step, HH = T + H + 24, top = niceMax(d.max);
   function px(i){ return PAD + i * step; } function py(v){ return T + H - v / top * H; }
   // przerwa w danych przerywa linię; shift przesuwa serię o cały zakres (porównanie z poprzednim okresem)
@@ -1388,7 +1412,8 @@ function renderUsage(){
     d.keys.slice(0, N - n + 1).map(function(k, i){ return '<i class="snap" style="left:' + (i * step).toFixed(2) + 'px"></i>'; }).join('') +
     '<div class="hits" style="left:' + (PAD - step / 2) + 'px">' + d.keys.map(function(k){ return '<button style="width:' + step + 'px" data-k="' + k + '" aria-label="' + histLabel(k) + (k in d.v ? ': ' + num(d.v[k], 2) + ' kWh"' : ': brak danych" disabled') + '></button>'; }).join('') + '</div></div></div></div>' +
     (N > n ? '<div class="box-foot" style="flex-wrap:nowrap"><span class="fine">Przesuń wykres w bok, aż do ' + histLabel(d.keys[0]) + '.</span><button class="act" data-use="now" id="useNow">Do dziś</button></div>' : '') +
-    '<div class="box-foot"><span class="fine" id="useSum"></span><button class="act" data-use="all">Cała historia</button></div>';
+    '<div class="box-foot"><span class="fine" id="useSum"></span><button class="act" data-use="all">Cała historia</button></div>' +
+    (all.some(function(x){ return x.calc && used.indexOf(x.id) >= 0; }) ? '<p class="fine">Zużycie gniazd bez licznika kWh aplikacja oblicza z poboru mocy, więc jest przybliżone.</p>' : '');
   put('usage', h);
   // to, co zależy od widocznego okresu: daty, suma, średnia i dymek; bez przebudowy, żeby nie przerwać przesuwania
   usePaint = function(){
@@ -1396,6 +1421,11 @@ function renderUsage(){
     var sum = have.reduce(function(x, k){ return x + d.v[k]; }, 0), avg = full.length ? full.reduce(function(x, k){ return x + d.v[k]; }, 0) / full.length : null;
     $('useSpan').textContent = ', ' + histLabel(keys[0]) + ' – ' + histLabel(keys[n - 1]);
     $('useSum').textContent = 'Razem: ' + num(sum, sum < 10 ? 2 : 1) + ' kWh' + (widgetCfg.price ? ', ' + money(sum) : '');
+    if (all.length > 1) all.forEach(function(x, i){
+      var ks = Object.keys(x.days || {}).sort(), s = 0, cut = day ? 10 : 7;
+      ks.forEach(function(k){ var q = k.slice(0, cut); if (q >= keys[0] && q <= keys[n - 1]) s += x.days[k]; });
+      $('useSrc' + i).textContent = !ks.length ? 'brak zapisów' : ks[0].slice(0, cut) > keys[n - 1] ? 'zapisy od ' + histLabel(ks[0]) : num(s, s < 10 ? 2 : 1) + ' kWh' + (ks[0].slice(0, cut) > keys[0] ? ' od ' + histLabel(ks[0]) : '');
+    });
     if ($('useNow')) $('useNow').style.visibility = useBack ? '' : 'hidden';
     $('useAvg').style.display = $('useAvgKey').style.display = avg == null ? 'none' : '';
     if (avg != null) { $('useAvg').setAttribute('y1', py(avg)); $('useAvg').setAttribute('y2', py(avg)); $('useAvgText').textContent = 'Średnia ' + num(avg, 1); }
@@ -1429,7 +1459,14 @@ function renderUsage(){
 }
 window.addEventListener('resize', function(){ renderUsage(); });
 $('usage').addEventListener('click', function(e){
-  var c = e.target.closest('[data-use]'), b = e.target.closest('[data-k]');
+  var c = e.target.closest('[data-use]'), b = e.target.closest('[data-k]'), s = e.target.closest('[data-src]');
+  if (s) {
+    var id = s.getAttribute('data-src'), at = usageCfg.off.indexOf(id);
+    if (at < 0) usageCfg.off.push(id); else usageCfg.off.splice(at, 1);
+    store.set('usage', usageCfg); renderStats(); renderUsage();
+    Array.prototype.forEach.call($('usage').querySelectorAll('[data-src]'), function(x){ if (x.getAttribute('data-src') === id) x.focus({preventScroll:true}); });
+    return;
+  }
   if (c) { var u = c.getAttribute('data-use'); if (u === 'all') { openHistory(); return; } if (u === 'now') { usePick = null; $('usePan').scrollTo({left:1e6, behavior:'smooth'}); return; } useRange = u; usePick = null; useBack = 0; renderUsage(); }
   else if (b && !b.disabled) { usePick = b.getAttribute('data-k'); if (usePaint) usePaint(); }
 });
@@ -1441,7 +1478,7 @@ function renderHistory(){
   var max = data.max || 1, sum = data.sum, cur = data.cur, full = have.filter(function(k){ return !rough[k] && k !== cur; });
   var avg = full.length ? full.reduce(function(a, k){ return a + v[k]; }, 0) / full.length : null;
   var step = histMode === 'day' ? 5 : 2;
-  $('hChart').innerHTML = '<div class="pick"><span>' + histLabel(histPick) + (histPick === cur ? ' (do teraz)' : '') + '</span><b>' + (rough[histPick] ? '≈ ' : '') + kwh2(v[histPick]) + ' kWh' + (widgetCfg.price ? ' · ' + money(v[histPick]) : '') + '</b></div>' +
+  $('hChart').innerHTML = '<p>' + sourceName() + '</p><div class="pick"><span>' + histLabel(histPick) + (histPick === cur ? ' (do teraz)' : '') + '</span><b>' + (rough[histPick] ? '≈ ' : '') + kwh2(v[histPick]) + ' kWh' + (widgetCfg.price ? ' · ' + money(v[histPick]) : '') + '</b></div>' +
     '<div class="bars">' + keys.map(function(k){
       return '<button data-k="' + k + '"' + (k in v ? '' : ' disabled') + (k === histPick ? ' class="sel"' : '') + ' aria-label="' + histLabel(k) + (k in v ? ': ' + num(v[k], 2) + ' kWh' : ': brak danych') + '">' +
         (k in v ? '<i style="height:' + Math.max(1, v[k] / max * 100).toFixed(1) + '%"></i>' : '') + '</button>'; }).join('') + '</div>' +
@@ -1579,15 +1616,16 @@ $('pasteGo').onclick = function(){
   msg($('pasteMsg'), 'Dodano ' + res.added + ', zaktualizowano ' + res.updated + '.');
   $('pasteText').value = '';
   if (full.widget && typeof full.widget.price === 'number' && !widgetCfg.price) { widgetCfg = {id:widgetCfg.id || full.widget.id || '', price:full.widget.price}; store.set('widget', widgetCfg); renderWidgetPanel(); }
-  if (NATIVE && NATIVE.importHistory && full.history && full.history.id && full.history.days) call('importHistory', JSON.stringify(full.history)).then(function(r){
-    if (r.ok) msg($('pasteMsg'), $('pasteMsg').textContent + ' Dni historii zużycia: ' + r.data + '.'); else msg($('pasteMsg'), r.error, true);
-  });
+  var hs = (Array.isArray(full.histories) ? full.histories : [full.history]).filter(function(h){ return h && h.id && h.days; }), days = 0;
+  if (NATIVE && NATIVE.importHistory && hs.length) hs.reduce(function(p, h){
+    return p.then(function(){ return call('importHistory', JSON.stringify(h)); }).then(function(r){ if (!r.ok) throw r; days += r.data; });
+  }, Promise.resolve()).then(function(){ msg($('pasteMsg'), $('pasteMsg').textContent + ' Dni historii zużycia: ' + days + '.'); renderUsage(); }, function(r){ msg($('pasteMsg'), r.error || 'Nie udało się dołączyć historii.', true); });
 };
 
 /* kopia, diagnostyka */
 $('backupBtn').onclick = function(){
   // historia i cena jadą razem z listą, żeby panel na komputerze nie zaczynał od zera
-  var t = JSON.stringify({devices:devices, history:histRaw(), widget:widgetCfg}, null, 1);
+  var t = JSON.stringify({devices:devices, history:hists()[0] || {}, histories:hists(), widget:widgetCfg}, null, 1);
   if (NATIVE && NATIVE.share) NATIVE.share(t); else { try{ navigator.clipboard.writeText(t); toast('Skopiowano'); }catch(e){} }
 };
 $('diagBtn').onclick = function(){

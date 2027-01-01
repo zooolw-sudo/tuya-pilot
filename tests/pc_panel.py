@@ -113,10 +113,10 @@ def main():
         api('save', 'devices', json.dumps(devs), rev)
         r = api('meterRead')[1]
         check(r['result']['ok'] and abs(r['result']['data']['power'] - 24.6) < 0.01, 'licznik: 24,6 W')
-        check(abs(r['history']['last'] - 1501.852) < 0.001, 'historia: stan licznika zapisany')
+        check(abs(r['histories'][0]['last'] - 1501.852) < 0.001, 'historia: stan licznika zapisany')
         old = {'id': DEVS[0][0], 'name': 'Licznik PC', 'days': {'2026-12-29': 14.58, '2026-12-30': 16.82}, 'est': {}}
         r = api('importHistory', json.dumps(old))[1]
-        check(r['result']['data'] == 2 and r['history']['days']['2026-12-30'] == 16.82, 'historia z telefonu dołączona')
+        check(r['result']['data'] == 2 and r['histories'][0]['days']['2026-12-30'] == 16.82, 'historia z telefonu dołączona')
 
         if init['autostart'] is not None:  # tylko paczka dla Windows
             check(api('autostart', True)[1]['result'].get('data') is True and start_page()[1]['autostart'] is True, 'autostart włączony')
@@ -135,7 +135,9 @@ def main():
         procs.append(app)
         check(wait_up(), 'ponowne uruchomienie')
         init = start_page()[1]
-        check(len(json.loads(init['store']['devices'])) == 4 and init['history']['days']['2026-12-29'] == 14.58, 'dane przetrwały ponowne uruchomienie')
+        plug = [h for h in init['histories'] if h['id'] == 'bfplug00000000001']
+        check(len(plug) == 1 and plug[0].get('calc') is True and plug[0]['last'] > 0, 'gniazdo z pomiarem: zużycie liczone z mocy')
+        check(len(json.loads(init['store']['devices'])) == 4 and init['histories'][0]['days']['2026-12-29'] == 14.58, 'dane przetrwały ponowne uruchomienie')
         tok['X_Tuya_Pilot'] = init['token']
         api('quit')
         app.wait(20)

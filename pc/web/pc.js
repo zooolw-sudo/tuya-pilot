@@ -16,7 +16,7 @@ function api(method, args){
     return r.json();
   }, function(){ online(false); throw new Error('Program Tuya Pilot na tym komputerze nie działa. Uruchom go ponownie.'); }).then(function(d){
     online(true);
-    S.net = d.net; S.history = d.history;
+    S.net = d.net; S.histories = d.histories;
     if (d.rev > rev && !saving && method !== 'save' && idle()) reload();   // zmiana z innej karty
     return d;
   });
@@ -53,7 +53,7 @@ window.Tuya = {
     }, function(){ saving--; });
   },
   netInfo: function(){ return JSON.stringify(S.net); },
-  meterHistory: function(){ return S.history ? JSON.stringify(S.history) : null; },
+  meterHistories: function(){ return JSON.stringify(S.histories || []); },
   version: function(){ return S.version + ' na komputer'; },
   openUrl: function(u){ window.open(u, '_blank', 'noopener'); },
   openTailscale: function(){ window.open('https://tailscale.com/download/windows', '_blank', 'noopener'); },
@@ -74,7 +74,7 @@ document.addEventListener('DOMContentLoaded', function(){
   function $(id){ return document.getElementById(id); }
   var w = $('wDev').closest('.panel');
   w.querySelector('h3').textContent = 'Licznik energii';
-  w.querySelector('p').textContent = 'Program czyta licznik co 5 minut, także gdy panel jest zamknięty, i zapisuje zużycie. Cena jest potrzebna do liczenia kosztu.';
+  w.querySelector('p').textContent = 'Program czyta urządzenia z pomiarem co 5 minut, także gdy panel jest zamknięty, i zapisuje zużycie. Cena jest potrzebna do liczenia kosztu.';
   $('wPin').hidden = true;
   $('backupBtn').textContent = 'Zapisz kopię'; $('diagBtn').textContent = 'Zapisz diagnostykę';
 

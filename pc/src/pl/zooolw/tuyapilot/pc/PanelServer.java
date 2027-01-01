@@ -101,7 +101,7 @@ final class PanelServer {
     }
 
     private Map<String, Object> snapshot() {
-        return Json.map("rev", store.rev(), "net", Net.info(), "history", meter.history());
+        return Json.map("rev", store.rev(), "net", Net.info(), "histories", meter.histories());
     }
 
     private void api(HttpExchange x) throws IOException {

@@ -44,6 +44,8 @@ public class CoreTests {
             run("zużycie dziś i w miesiącu", CoreTests::energyLog);
             run("historia dni", CoreTests::energyHistory);
             run("łączenie historii z telefonu", CoreTests::mergeHistory);
+            run("zużycie liczone z mocy", CoreTests::powerHistory);
+            run("historia kilku urządzeń", CoreTests::manyMeters);
             run("stan licznika z chmury", CoreTests::cloudStatus);
             run("Klucz UDP", CoreTests::udpKey);
             run("Pakiety zgodne z tinytuya (3.1–3.5)", CoreTests::vectors);
@@ -403,6 +405,50 @@ public class CoreTests {
         EnergyHistory.add(h, 0, at("2026-12-30T08:00"), z); EnergyHistory.add(h, 2, at("2026-12-30T09:00"), z);
         near(7, dayOf(h, "2026-12-30"), "po wyzerowaniu");
         eq(7, EnergyHistory.midnights(at("2026-12-30T09:00"), z).size(), "północe");
+    }
+
+    static void powerHistory() {
+        java.time.ZoneId z = java.time.ZoneId.of("Europe/Warsaw");
+        Map<String, Object> h = Json.map();
+        EnergyHistory.addPower(h, 100, at("2026-12-29T22:00"), z);
+        near(0, dayOf(h, "2026-12-29"), "pierwszy odczyt nic nie dolicza");
+        EnergyHistory.addPower(h, 100, at("2026-12-29T23:00"), z);
+        near(0.1, dayOf(h, "2026-12-29"), "100 W przez godzinę");
+        EnergyHistory.addPower(h, 300, at("2026-12-30T01:00"), z);
+        near(0.3, dayOf(h, "2026-12-29"), "przed północą"); near(0.2, dayOf(h, "2026-12-30"), "po północy");
+        check(!Json.obj(h, "est").containsKey("2026-12-30"), "dzień dokładny");
+        EnergyHistory.addPower(h, 300, at("2026-12-30T09:00"), z);
+        near(0.2, dayOf(h, "2026-12-30"), "za długą przerwę nic nie dolicza");
+        eq(true, Json.obj(h, "est").get("2026-12-30"), "dzień niepełny");
+        EnergyHistory.addPower(h, 300, at("2026-12-30T10:00"), z);
+        near(0.5, dayOf(h, "2026-12-30"), "dalej liczy");
+        // historia z drugiego programu: inna suma początkowa nie może dać fałszywego zużycia
+        Map<String, Object> o = Json.map();
+        for (int i = 0; i < 24; i++) EnergyHistory.addPower(o, 1000, at("2026-12-28T00:00") + i * 3600_000L, z);
+        EnergyHistory.addPower(o, 1000, at("2026-12-29T00:00"), z);
+        EnergyHistory.merge(h, o, z);
+        near(24, dayOf(h, "2026-12-28"), "dzień z kopii"); near(0.5, dayOf(h, "2026-12-30"), "bez zmian po dołączeniu");
+        near(0.8, ((Number) h.get("last")).doubleValue(), "własna suma zostaje");
+    }
+
+    static void manyMeters() {
+        Map<String, String> mem = new java.util.HashMap<>();
+        pl.zooolw.tuyapilot.core.MeterService m = new pl.zooolw.tuyapilot.core.MeterService(new pl.zooolw.tuyapilot.core.MeterService.Store() {
+            @Override public String get(String k) { return mem.get(k); }
+            @Override public void put(String k, String v) { mem.put(k, v); }
+            @Override public boolean lanPossible() { return false; }
+        });
+        Map<String, Object> plug = meter("cur_power", "W", 1), kws = meter("energy_forword_a", "kWh", 3), lamp = meter("switch_led", "", 0);
+        plug.put("id", "plug"); kws.put("id", "kws"); lamp.put("id", "lamp");
+        mem.put("k_devices", Json.write(java.util.Arrays.asList(plug, lamp, kws)));
+        check(m.feed(kws, Json.map("101", 1500000L)), "wybrany licznik");
+        check(!m.feed(plug, Json.map("101", 500L)) && !m.feed(lamp, Json.map("101", 5L)), "pozostałe");
+        List<Object> all = m.histories();
+        eq(2, all.size(), "urządzenia z pomiarem");
+        @SuppressWarnings("unchecked") Map<String, Object> a = (Map<String, Object>) all.get(0), b = (Map<String, Object>) all.get(1);
+        eq("kws", a.get("id"), "licznik pierwszy"); near(1500, ((Number) a.get("last")).doubleValue(), "stan"); check(!a.containsKey("calc"), "ze stanu");
+        eq("plug", b.get("id"), "gniazdo"); eq(true, b.get("calc"), "z mocy"); near(50, ((Number) b.get("w")).doubleValue(), "moc");
+        m.refreshOthers(); // bez sieci i chmury nic nie robi
     }
 
     static void cloudStatus() throws Exception {

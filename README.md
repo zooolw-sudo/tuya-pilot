@@ -12,11 +12,11 @@ Aplikacja na Androida do sterowania urządzeniami Tuya / Smart Life: gniazdami, 
 - **Oświetlenie:** włączanie, jasność, barwa bieli, kolor (odcień i nasycenie).
 - **Brama garażowa:** stan z czujnika (otwarta / zamknięta), przyciski „Otwórz” i „Zamknij”. Każdy trzeba **przytrzymać przez sekundę**, żeby brama nie otworzyła się przypadkiem w kieszeni. Po komendzie aplikacja śledzi czujnik, aż brama skończy ruch.
 - **Widget licznika energii** na ekran telefonu: pobór mocy teraz, zużycie dziś i w tym miesiącu, koszt, stan licznika. Dodasz go w **Ustawienia → Widget licznika energii**. Odświeża się co ok. 15 minut i po stuknięciu ↻. Czyta licznik lokalnie, a gdy to niemożliwe, z chmury Tuya (wtedy potrzebny jest aktywny okres próbny IoT Core).
-- **Historia zużycia** z licznika: wykres i tabela dni (30) oraz miesięcy (12), z kosztem. Zapisuje się od pierwszego odczytu, a ostatnie dni można uzupełnić z chmury Tuya (darmowy dziennik ma 7 dni).
+- **Historia zużycia** wszystkich urządzeń z pomiarem, razem albo wybranych: wykres i tabela dni (30) oraz miesięcy (12), z kosztem. Zapisuje się od pierwszego odczytu, a ostatnie dni głównego licznika można uzupełnić z chmury Tuya (darmowy dziennik ma 7 dni). Zużycie gniazd, które nie podają stanu kWh, jest liczone z mocy między odczytami (w tle co ok. 15 minut), więc jest przybliżone.
 - **Wszystkie punkty danych (DP)** każdego urządzenia, z opisami z chmury, także te bez osobnego ekranu (np. zachowanie po zaniku prądu).
 - Protokół lokalny Tuya w wersjach **3.1, 3.3, 3.4 i 3.5**, z automatycznym rozpoznawaniem wersji.
 - Wyszukiwanie urządzeń w sieci (adres IP i wersja).
-- **Ekran główny w stylu konsoli:** podsumowanie (moc, dziś, miesiąc, włączone), kafelki z ikonami i przełącznikami, wykres zużycia (7, 14, 30 dni lub rok, przesuwany palcem do początku zapisów), pobór mocy według urządzeń i dziennik dni. Ikonę aplikacja dobiera z nazwy, a zmienisz ją w ustawieniach urządzenia.
+- **Ekran główny w stylu konsoli:** podsumowanie (moc, dziś, miesiąc, włączone), kafelki z ikonami i przełącznikami, wykres zużycia (7, 14, 30 dni lub rok, przesuwany palcem do początku zapisów, z przełącznikami urządzeń), pobór mocy według urządzeń i dziennik dni. Ikonę aplikacja dobiera z nazwy, a zmienisz ją w ustawieniach urządzenia.
 - Motyw ciemny, jasny albo automatyczny.
 
 Smart Life dalej działa normalnie obok tej aplikacji.
@@ -66,7 +66,7 @@ Jeśli sieć, w której akurat jesteś (np. u kogoś w domu), ma tę samą pulę
 
 ## 4. Panel na komputerze
 
-Ten sam panel w przeglądarce na PC. Program działa w tle, łączy się z urządzeniami w sieci domowej i co 5 minut zapisuje stan licznika. Nie wymaga instalacji ani Javy.
+Ten sam panel w przeglądarce na PC. Program działa w tle, łączy się z urządzeniami w sieci domowej i co 5 minut zapisuje zużycie urządzeń z pomiarem. Nie wymaga instalacji ani Javy.
 
 1. Rozpakuj `tuya-pilot-windows.zip` w stałe miejsce, np. do `Dokumenty`, i uruchom **Tuya Pilot.exe**. Program nie jest podpisany, więc Windows może ostrzec przed nieznanym wydawcą: **Więcej informacji → Uruchom mimo to**.
 2. Panel otworzy się w przeglądarce. Potem otworzysz go ikoną obok zegara albo pod adresem `http://127.0.0.1:47810`.
