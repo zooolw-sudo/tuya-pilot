@@ -100,6 +100,7 @@ public final class Main {
                 // otwarty panel czyta licznik sam
                 if (meter.device() == null || System.currentTimeMillis() - Json.num(meter.state(), "at", 0) < 60_000L) return;
                 meter.refresh();
+                meter.refreshOthers();
             } catch (Throwable e) {
                 log("Licznik: " + e);
             }

@@ -35,7 +35,7 @@ public class MeterWidget extends AppWidgetProvider {
     }
 
     @Override
-    public void onDisabled(Context c) { MeterJob.cancel(c); }
+    public void onDisabled(Context c) { } // odczyt w tle zostaje, bo zapisuje historię zużycia
 
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle options) { render(c, m, id, false); }

@@ -1,6 +1,7 @@
 package pl.zooolw.tuyapilot.core;
 
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,17 +37,32 @@ public final class MeterService {
         return m == null ? new LinkedHashMap<>() : m;
     }
 
-    /** Licznik wybrany w ustawieniach albo najlepszy kandydat z listy urządzeń. */
     @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> all() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        try {
+            for (Object o : (List<Object>) Json.parse(String.valueOf(store.get("k_devices"))))
+                if (o instanceof Map) out.add((Map<String, Object>) o);
+        } catch (Exception ignored) { }
+        return out;
+    }
+
+    /** Wszystkie urządzenia z pomiarem, wybrany licznik na początku. */
+    public List<Map<String, Object>> devices() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        Map<String, Object> main = device();
+        if (main == null) return out;
+        out.add(main);
+        String id = Json.str(main, "id", "");
+        for (Map<String, Object> d : all()) if (EnergyMeter.score(d) > 0 && !id.equals(Json.str(d, "id", ""))) out.add(d);
+        return out;
+    }
+
+    /** Licznik wybrany w ustawieniach albo najlepszy kandydat z listy urządzeń. */
     public Map<String, Object> device() {
-        Object list = null;
-        try { list = Json.parse(String.valueOf(store.get("k_devices"))); } catch (Exception ignored) { }
-        if (!(list instanceof List)) return null;
         String want = Json.str(config(), "id", "");
         Map<String, Object> best = null;
-        for (Object o : (List<Object>) list) {
-            if (!(o instanceof Map)) continue;
-            Map<String, Object> d = (Map<String, Object>) o;
+        for (Map<String, Object> d : all()) {
             if (!want.isEmpty() && want.equals(Json.str(d, "id"))) return d;
             int s = EnergyMeter.score(d);
             if (s > 0 && (best == null || s > EnergyMeter.score(best))) best = d;
@@ -66,16 +82,9 @@ public final class MeterService {
                 err = message(e);
             }
         }
-        Map<String, Object> cfg = parse(store.get("k_cloud"));
-        String id = Json.str(cfg, "accessId", "");
-        String secret = Json.str(cfg, "secret", "");
-        if (!id.isEmpty() && !secret.isEmpty()) {
+        if (hasCloud()) {
             try {
-                TuyaCloud cloud = new TuyaCloud(Json.str(cfg, "region", "eu"), id, secret);
-                cloud.useToken(store.get("cloud_token"));
-                Map<String, Object> dps = EnergyMeter.fromCloud(dev, cloud.status(Json.str(dev, "id")));
-                store.put("cloud_token", cloud.token());
-                return accept(dev, dps, "z chmury");
+                return accept(dev, cloud(dev), "z chmury");
             } catch (Exception e) {
                 err = message(e);
             }
@@ -83,6 +92,40 @@ public final class MeterService {
             err = "Poza domem potrzebny jest Tailscale albo dane do chmury Tuya";
         }
         return fail(dev, err);
+    }
+
+    /**
+     * Odczytuje w tle pozostałe urządzenia z pomiarem i dopisuje ich zużycie. Wywoływać po {@link #refresh()}:
+     * z chmury korzysta tylko wtedy, gdy licznik też był dostępny tylko tamtędy, bo chmura podaje ostatni
+     * znany stan także dla urządzenia odłączonego od prądu.
+     */
+    public void refreshOthers() {
+        List<Map<String, Object>> list = devices();
+        boolean far = !store.lanPossible() || "z chmury".equals(Json.str(state(), "source")) && Json.str(state(), "error") == null;
+        if (far && !hasCloud()) return;
+        for (int i = 1; i < list.size(); i++) {
+            Map<String, Object> dev = list.get(i);
+            if (!far && (Json.str(dev, "ip", "").isEmpty() || Json.str(dev, "key", "").isEmpty())) continue;
+            try {
+                record(dev, EnergyMeter.read(dev, far ? cloud(dev) : local(dev)), System.currentTimeMillis());
+            } catch (Exception ignored) {
+                // urządzenie odłączone albo poza zasięgiem; następny odczyt za kilka minut
+            }
+        }
+    }
+
+    private boolean hasCloud() {
+        Map<String, Object> cfg = parse(store.get("k_cloud"));
+        return !Json.str(cfg, "accessId", "").isEmpty() && !Json.str(cfg, "secret", "").isEmpty();
+    }
+
+    private Map<String, Object> cloud(Map<String, Object> dev) throws TuyaException {
+        Map<String, Object> cfg = parse(store.get("k_cloud"));
+        TuyaCloud cloud = new TuyaCloud(Json.str(cfg, "region", "eu"), Json.str(cfg, "accessId"), Json.str(cfg, "secret"));
+        cloud.useToken(store.get("cloud_token"));
+        Map<String, Object> dps = EnergyMeter.fromCloud(dev, cloud.status(Json.str(dev, "id")));
+        store.put("cloud_token", cloud.token());
+        return dps;
     }
 
     private static Map<String, Object> local(Map<String, Object> dev) throws TuyaException {
@@ -123,14 +166,30 @@ public final class MeterService {
             Map<String, Object> log = Json.obj(s, "log");
             if (log == null) log = new LinkedHashMap<>();
             Map<String, Object> h = history(dev);
-            EnergyHistory.seed(h, log);
-            EnergyHistory.add(h, r.totalKwh, now, ZoneId.systemDefault());
-            saveHistory(h);
+            if (!Json.bool(h, "calc", false) && !(h.get("last") instanceof Number)) {
+                EnergyHistory.seed(h, log);
+                saveHistory(h);
+            }
             EnergyLog.add(log, r.totalKwh, now, ZoneId.systemDefault());
             s.put("log", log);
         }
+        record(dev, r, now);
         save(s);
         return s;
+    }
+
+    /** Dopisuje odczyt do historii urządzenia: ze stanu kWh, a gdy urządzenie go nie ma, z mocy. */
+    private synchronized void record(Map<String, Object> dev, EnergyMeter.Reading r, long now) {
+        Map<String, Object> h = history(dev);
+        if (r.totalKwh != null) {
+            if (Json.bool(h, "calc", false)) for (String k : new String[]{"calc", "w", "last", "lastAt"}) h.remove(k);
+            EnergyHistory.add(h, r.totalKwh, now, ZoneId.systemDefault());
+        } else if (r.powerW != null && EnergyMeter.totalDp(dev) == null) {
+            EnergyHistory.addPower(h, r.powerW, now, ZoneId.systemDefault());
+        } else {
+            return;
+        }
+        saveHistory(h);
     }
 
     /** Zużycie dzień po dniu; każdy licznik ma osobną historię. */
@@ -149,19 +208,26 @@ public final class MeterService {
         store.put("meter_history_" + Json.str(h, "id"), Json.write(h));
     }
 
-    /** Zapisane dni wybranego licznika albo null, gdy nie ma licznika. */
-    public Map<String, Object> history() {
-        Map<String, Object> dev = device();
-        return dev == null ? null : history(dev);
+    /** Zapisane dni wszystkich urządzeń z pomiarem, wybrany licznik na początku. */
+    public List<Object> histories() {
+        List<Object> out = new ArrayList<>();
+        for (Map<String, Object> dev : devices()) out.add(history(dev));
+        return out;
     }
 
-    /** Odczyt zrobiony przez interfejs trafia też do historii, jeśli to wybrany licznik. */
+    /** Odczyt zrobiony przez interfejs trafia też do historii. Zwraca true, jeśli to wybrany licznik. */
     public boolean feed(Map<String, Object> dev, Map<String, Object> dps) {
         try {
-            Map<String, Object> meter = device();
-            if (meter == null || dps == null || !Json.str(meter, "id", "").equals(Json.str(dev, "id"))) return false;
-            accept(meter, dps, "lokalnie");
-            return true;
+            if (dps == null) return false;
+            List<Map<String, Object>> list = devices();
+            for (int i = 0; i < list.size(); i++) {
+                Map<String, Object> d = list.get(i);
+                if (!Json.str(d, "id", "").equals(Json.str(dev, "id"))) continue;
+                if (i == 0) accept(d, dps, "lokalnie");
+                else record(d, EnergyMeter.read(d, dps), System.currentTimeMillis());
+                return i == 0;
+            }
+            return false;
         } catch (Exception e) {
             return false;
         }

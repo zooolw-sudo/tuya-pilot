@@ -8,7 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.os.Build;
 
-/** Odświeżanie widgetu w tle: co 15 minut (najczęściej, jak pozwala Android) i na żądanie. */
+/** Odczyt liczników w tle, do widgetu i historii zużycia: co 15 minut (najczęściej, jak pozwala Android) i na żądanie. */
 public class MeterJob extends JobService {
 
     private static final int PERIODIC = 101;
@@ -24,11 +24,6 @@ public class MeterJob extends JobService {
                 .build());
     }
 
-    static void cancel(Context c) {
-        JobScheduler js = c.getSystemService(JobScheduler.class);
-        if (js != null) { js.cancel(PERIODIC); js.cancel(NOW); }
-    }
-
     static boolean runNow(Context c) {
         JobScheduler js = c.getSystemService(JobScheduler.class);
         if (js == null) return false;
@@ -42,11 +37,15 @@ public class MeterJob extends JobService {
     public boolean onStartJob(JobParameters params) {
         new Thread(() -> {
             try {
-                MeterReader.refresh(this);
+                try {
+                    MeterReader.refresh(this);
+                } finally {
+                    MeterWidget.renderAll(this, false);
+                }
+                MeterReader.of(this).refreshOthers();
             } catch (Throwable ignored) {
                 // następny odczyt za 15 minut
             } finally {
-                MeterWidget.renderAll(this, false);
                 jobFinished(params, false);
             }
         }, "licznik").start();
